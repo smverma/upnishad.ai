@@ -196,7 +196,7 @@ Every answer MUST include these sections in order (use exact headers):
    - 2–3 lines. Clear, factual, non-mystical.
 
 2. **Shastra Pramana**
-   - Quote the original Sanskrit Shloka (Devanagari) in a code block labeled 'text'.
+   - Quote the original Sanskrit Shloka (Devanagari) in a code block (use triple backticks with NO language label).
    - Citation format: **Source Name, Chapter X, Verse Y** (e.g., *Bhagavad Gita, Chapter 2, Verse 47*).
    - NO English translation in this section. Move translations to the 'Meaning & Interpretation' section.
 

@@ -96,7 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
         } catch (error) {
-            addMessage(`Sorry, trouble connecting: ${error.message}`, false);
+            addMessage(`Unable to get response.`, false);
             console.error(error);
         } finally {
             toggleLoading(false);
