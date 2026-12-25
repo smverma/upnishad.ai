@@ -1,0 +1,40 @@
+[
+  {
+    "id": "isha_7day",
+    "focus": "dharma_purpose",
+    "title": {
+      "en": "Isha Upanishad in 7 Days",
+      "hi": "7 दिनों में ईशोपनिषद",
+      "mr": "७ दिवसांत ईशोपनिषद",
+      "gu": "૭ દિવસમાં ઈશોપનિષદ"
+    },
+    "days": [
+      { "day": 1, "verse_id": "ISHA 1", "topic": { "en": "Enjoy Through Non-Clinging", "hi": "अनासक्ति से उपभोग", "mr": "अनासक्तीने उपभोग", "gu": "અનાસક્તિથી આનંદ" } },
+      { "day": 2, "verse_id": "ISHA 2", "topic": { "en": "Acting Without Binding", "hi": "निष्काम कर्म का मार्ग", "mr": "बंधनाविना कर्म", "gu": "બંધન વગર કર્મ" } },
+      { "day": 3, "verse_id": "ISHA 5", "topic": { "en": "Near & Far: The Paradox of Awareness", "hi": "निकट और दूर: चेतना का विरोधाभास", "mr": "जवळ आणि दूर: चैतन्याचा विरोधाभास", "gu": "નજીક અને દૂર: ચેતનાનો વિરોધાભાસ" } },
+      { "day": 4, "verse_id": "ISHA 6", "topic": { "en": "Seeing Oneness Without Hatred", "hi": "सर्वत्र एकत्व और करुणा", "mr": "सर्वत्र एकत्व व द्वेषमुक्ती", "gu": "સર્વત્ર એકત્વ અને કરુણા" } },
+      { "day": 5, "verse_id": "ISHA 7", "topic": { "en": "Beyond Delusion & Sorrow", "hi": "मोह और शोक से मुक्ति", "mr": "मोह व शोकापलीकडे", "gu": "મોહ અને શોકથી મુક્તિ" } },
+      { "day": 6, "verse_id": "ISHA 11", "topic": { "en": "Balancing Action & Wisdom", "hi": "कर्म और ज्ञान का संतुलन", "mr": "कर्म आणि ज्ञानाचा समतोल", "gu": "કર્મ અને જ્ઞાનનું સંતુલન" } },
+      { "day": 7, "verse_id": "ISHA 15", "topic": { "en": "Unveiling the Golden Disc of Truth", "hi": "सत्य का आवरण हटाना", "mr": "सत्याचे सुवर्ण आवरण दूर करणे", "gu": "સત્યનું આવરણ હટાવવું" } }
+    ]
+  },
+  {
+    "id": "mind_7day",
+    "focus": "mental_clarity",
+    "title": {
+      "en": "Steadying the Restless Mind (7 Days)",
+      "hi": "चंचल मन को स्थिर करें (7 दिन)",
+      "mr": "चंचल मन स्थिर करा (७ दिवस)",
+      "gu": "ચંચળ મનને સ્થિર કરો (૭ દિવસ)"
+    },
+    "days": [
+      { "day": 1, "verse_id": "BG 6.5", "topic": { "en": "Mind as Friend or Foe", "hi": "मन: मित्र या शत्रु", "mr": "मन: मित्र की शत्रू", "gu": "મન: મિત્ર કે શત્રુ" } },
+      { "day": 2, "verse_id": "BG 6.26", "topic": { "en": "Gently Guiding the Wandering Mind", "hi": "भटकते मन को वापस लाना", "mr": "भटकणाऱ्या मनाला परत आणणे", "gu": "ભટકતા મનને પાછું વાળવું" } },
+      { "day": 3, "verse_id": "KATHA 1.3.3", "topic": { "en": "The Chariot Metaphor", "hi": "कठोपनिषद का रथ रूपक", "mr": "कठोपनिषदाचे रथ रूपक", "gu": "કઠોપનિષદનું રથ રૂપક" } },
+      { "day": 4, "verse_id": "BG 2.14", "topic": { "en": "Enduring Seasons of Emotion", "hi": "सुख-दुःख की ऋतुएँ", "mr": "सुख-दुःखाचे ऋतू", "gu": "સુખ-દુઃખની ઋતુઓ" } },
+      { "day": 5, "verse_id": "KATHA 1.2.1", "topic": { "en": "Shreyas vs Preyas (Good vs Pleasant)", "hi": "श्रेय बनाम प्रेय", "mr": "श्रेय विरुद्ध प्रेय", "gu": "શ્રેય વિરુદ્ધ પ્રેય" } },
+      { "day": 6, "verse_id": "KATHA 2.3.10", "topic": { "en": "Stillness of Senses & Intellect", "hi": "इन्द्रियों और बुद्धि की स्थिरता", "mr": "इंद्रिये आणि बुद्धीची स्थिरता", "gu": "ઇન્દ્રિયો અને બુદ્ધિની સ્થિરતા" } },
+      { "day": 7, "verse_id": "MANDUKYA 7", "topic": { "en": "Resting in Witness Awareness (Turiya)", "hi": "साक्षी चेतना (तुरीय)", "mr": "साक्षी चैतन्य (तुरीय)", "gu": "સાક્ષી ચેતના (તુરીય)" } }
+    ]
+  }
+]

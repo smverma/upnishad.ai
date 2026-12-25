@@ -1,34 +1,29 @@
-import time
+"""Daily Wisdom digest generator (zero-token deterministic daily verse + optional WhatsApp dispatch)."""
+
 import os
-from app.rag.engine import ask_question
+from typing import Dict
+
+from app.rag.engine import get_corpus
 from app.whatsapp.handler import send_whatsapp_message
 
-def generate_daily_story():
-    """
-    Generates a daily wisdom story using Gemini and sends it to WhatsApp subscribers.
-    """
-    print("Generating daily story...")
-    
-    # Prompt the RAG system (Gemini)
-    prompt = "Generate a very short, inspiring story (max 150 words) based on the Bhagavad Gita or Upanishads. End with a reflection question."
-    
-    story = ask_question(prompt)
-    
-    print(f"--- DAILY STORY ---\n{story}\n-------------------")
-    
-    # Send to WhatsApp
-    # In a real app, retrieve subscribers from DB. 
-    # Here we use a comma-separated list from ENV
+
+def generate_daily_story(lang: str = "en") -> Dict[str, str]:
+    """Generates a deterministic, citation-verified daily wisdom digest (0 LLM tokens)."""
+    corpus = get_corpus()
+    verse = corpus.get_daily_verse(focus="daily_verse")
+    meaning = verse.get(lang) or verse["en"]
+
+    formatted = (
+        f"Daily Vedanta Reflection — {verse['ref_display']}\n\n"
+        f"{verse['sanskrit']}\n\n"
+        f"{meaning}\n\n"
+        f"Explore more at upnishad.ai"
+    )
+
     to_numbers_str = os.getenv("WHATSAPP_TO_NUMBER", "")
-    
     if to_numbers_str:
-        # Split by comma and strip whitespace
-        recipients = [num.strip() for num in to_numbers_str.split(',') if num.strip()]
-        
+        recipients = [num.strip() for num in to_numbers_str.split(",") if num.strip()]
         for number in recipients:
-            print(f"Sending daily story to {number}...")
-            send_whatsapp_message(number, f"🌟 *Daily Vedic Wisdom* 🌟\n\n{story}")
-    else:
-        print("No WHATSAPP_TO_NUMBER defined. Story generated but not sent.")
-    
-    return story
+            send_whatsapp_message(number, formatted)
+
+    return {"verse_id": verse["id"], "message": formatted}

@@ -1,110 +1,100 @@
-# Deployment Guide for Upanishad AI
+# GCP Free Tier Deployment Guide — Upnishad.ai
 
-This guide explains how to deploy your FastAPI application to production. We recommend using **Render** or **Railway** for the easiest setup.
-
-## Prerequisites
-1.  **Push your code to GitHub**: Make sure your project is in a public or private GitHub repository.
-2.  **Environment Variables**: Have your secrets (`GOOGLE_API_KEY`, `PINECONE_API_KEY`, `TWILIO_...`, etc.) ready.
-
----
-
-## Option 1: Deploy on Render (Recommended)
-
-Render offers a free tier for web services (though it spins down after inactivity).
-
-1.  **Sign Up**: Go to [dashboard.render.com](https://dashboard.render.com/) and sign up/login with GitHub.
-2.  **New Web Service**:
-    *   Click **"New +"** -> **"Web Service"**.
-    *   Select your repository `upnishad`.
-3.  **Configure Settings**:
-    *   **Name**: `upnishad-ai` (or whatever you like).
-    *   **Region**: Choose one close to you (e.g., Singapore or Frankfurt).
-    *   **Runtime**: **Python 3**.
-    *   **Build Command**: `pip install -r requirements.txt`
-    *   **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port 10000`
-        *   *Note: Render automatically sets the `PORT` env var, but usually expects 10000 if not specified.*
-4.  **Environment Variables**:
-    *   Scroll down to **"Environment Variables"**.
-    *   Add each key-value pair from your `.env` file:
-        *   `GOOGLE_API_KEY`: `...`
-        *   `PINECONE_API_KEY`: `...`
-        *   `PINECONE_INDEX_NAME`: `gita`
-        *   `TWILIO_ACCOUNT_SID`: `...`
-        *   `TWILIO_AUTH_TOKEN`: `...`
-        *   `TWILIO_FROM_NUMBER`: `...`
-        *   `WHATSAPP_TO_NUMBER`: `...`
-5.  **Deploy**: Click "Create Web Service". Render will clone your repo, install dependencies, and start the server.
-
-### Post-Deployment (Twilio Setup)
-Once deployed, Render will give you a public URL (e.g., `https://upnishad-ai.onrender.com`).
-
-1.  Go to your **Twilio Console** -> **Messaging** -> **WhatsApp Sandbox Settings**.
-2.  Update the **"When a message comes in"** URL to:
-    `https://upnishad-ai.onrender.com/api/whatsapp`
-3.  Save. Now your WhatsApp bot works globally!
+This guide deploys **Upnishad.ai** using the hardened **Google Cloud Free Tier** architecture:
+- **Firebase Hosting**: Static frontend + pre-rendered SEO verse pages (`/verses/*.html`) + `/api/**` rewrite to Cloud Run.
+- **Cloud Run**: Slim `<150 MB` Python 3.12 container (`512Mi`, `1 vCPU`, `min-instances=0`, `max-instances=2`, `concurrency=80`).
+- **Firestore (`us-central1`)**: 1-read `users/{uid}` profiles + exact-hash L1/L2 answer cache (well within 50k reads/day, 20k writes/day free quota).
+- **Firebase Auth (Google Sign-In)**: Free up to 50,000 MAU.
+- **GitHub Actions**: Free CI builds pushing to Artifact Registry with `keep-count=1` cleanup policy (stays inside **0.5 GB** Artifact Registry free cap).
 
 ---
 
-## Option 2: Deploy on Railway
+## 1. Important Free-Tier & Billing Guardrails
 
-Railway is another excellent option with a small trial credit.
-
-1.  **Sign Up**: [railway.app](https://railway.app/).
-2.  **New Project**: "Deploy from GitHub repo".
-3.  Select your repo.
-4.  **Variables**: Go to the "Variables" tab and add all your `.env` keys.
-5.  **Start Command**: Go to "Settings" -> "Deploy" -> "Start Command" and enter:
-    `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-6.  Railway usually auto-detects everything else.
+1. **Billing Account Required**: Cloud Run, Artifact Registry, Cloud Scheduler, and Firebase Blaze require an active billing account.
+2. **Region Trade-Off**:
+   - `us-central1`: Strict Always Free calculation basis + colocated with `us-central1` Firestore (zero cross-region egress).
+   - `asia-south1` (Mumbai): ~180–220 ms faster RTT for India users; compute overage at early traffic (~50k reqs/mo) is pennies/month.
+3. **Hard Cost Controls (Do Not Rely on Email Budget Alerts Alone)**:
+   - Cloud Run `--max-instances=2` bounds compute concurrency.
+   - `DAILY_GLOBAL_LLM_CAP=1500` enforces an in-app daily LLM circuit breaker (auto-degrades to deterministic SQLite corpus search).
+   - **Privacy (India DPDP Act 2023)**: Use Gemini API Free Tier for private dev/testing only; switch to Paid Tier `gemini-3.5-flash-lite` (zero-training SLA, ~\$1.50 per 1,000 sessions) before opening to the public.
 
 ---
 
-## Option 3: Docker (Advanced)
+## 2. One-Time GCP & Firebase Setup
 
-If you prefer using a container, create a `Dockerfile` in the root (already created below) and deploy the container to any cloud provider (AWS, Google Cloud Run, Azure).
+```bash
+export PROJECT_ID="your-gcp-project-id"
+export REGION="us-central1"
 
-### Dockerfile Content
-```dockerfile
-FROM python:3.11-slim
+gcloud config set project "$PROJECT_ID"
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com secretmanager.googleapis.com
 
-WORKDIR /app
+# 1. Artifact Registry + Mandatory Cleanup Policy (keep-count=1 to stay under 0.5 GB free tier!)
+gcloud artifacts repositories create upnishad --repository-format=docker --location="$REGION"
+cat << 'EOF' > /tmp/cleanup-policy.json
+[
+  {"name": "delete-untagged", "action": {"type": "Delete"}, "condition": {"tagState": "untagged"}},
+  {"name": "keep-latest-one", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 1}}
+]
+EOF
+gcloud artifacts repositories set-cleanup-policies upnishad --location="$REGION" --policy=/tmp/cleanup-policy.json
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# 2. Firestore Native Mode (colocated in same region as Cloud Run!)
+gcloud firestore databases create --location="$REGION" --type=firestore-native
 
-COPY . .
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 3. Store Gemini API key in Secret Manager (<=6 secrets free)
+printf "%s" "YOUR_GEMINI_API_KEY" | gcloud secrets create gemini-api-key --data-file=-
 ```
 
 ---
 
-## Option 4: Google Cloud Run (No CLI Required)
+## 3. Deploy Cloud Run Service
 
-You can deploy directly from GitHub using the Google Cloud Console.
+```bash
+IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/upnishad/app:v2"
+docker build -t "$IMAGE" .
+docker push "$IMAGE"
 
-1.  **Push to GitHub**: Ensure your latest code (including the `Dockerfile`) is on GitHub.
-2.  **Go to Cloud Run**: Open the [Google Cloud Console](https://console.cloud.google.com/run).
-3.  **Create Service**: Click **"Create Service"**.
-4.  **Deploy from Repository**:
-    *   Click **"Continuously deploy from a repository"**.
-    *   Click **"Setup Cloud Build"** and connect your GitHub account.
-    *   Select your `upnishad` repository.
-    *   Click **Next**.
-5.  **Build Configuration**:
-    *   Select **Dockerfile** as the build type.
-    *   Source location: `/` (root directory).
-6.  **Service Settings**:
-    *   **Service Name**: `upnishad-ai`
-    *   **Region**: Select a region (e.g., `us-central1` or `asia-south1` for Mumbai).
-    *   **Authentication**: Select **"Allow unauthenticated invocations"**. This is required for Twilio to reach your API.
-7.  **Environment Variables & Secrets**:
-    *   Expand the **"Container, Networking, Security"** section.
-    *   Go to the **"Variables & Secrets"** tab.
-    *   Click **"Add Variable"** and add all your keys from `.env` (`GOOGLE_API_KEY`, `TWILIO_ACCOUNT_SID`, etc.).
-8.  **Create**: Click "Create". Google Cloud will start building your container and deploy it.
+gcloud run deploy upnishad-ai \
+  --image "$IMAGE" \
+  --region "$REGION" \
+  --platform managed \
+  --allow-unauthenticated \
+  --memory 512Mi \
+  --cpu 1 \
+  --min-instances 0 \
+  --max-instances 2 \
+  --concurrency 80 \
+  --set-secrets="GEMINI_API_KEY=gemini-api-key:latest" \
+  --set-env-vars="MODEL_FAST=gemini-3.5-flash-lite,MODEL_DEEP=gemini-3.5-flash-lite,USE_FIRESTORE=true,FIREBASE_PROJECT_ID=${PROJECT_ID},FIREBASE_WEB_API_KEY=YOUR_WEB_API_KEY,ALLOWED_ORIGINS=https://${PROJECT_ID}.web.app"
+```
 
-### Post-Deployment
-*   Copy the URL provided at the top of the service page (e.g., `https://upnishad-ai-uc.a.run.app`).
-*   Update your **Twilio Sandbox** with this new URL + `/api/whatsapp`.
+---
 
+## 4. Deploy Static Frontend + SEO Verse Pages to Firebase Hosting
+
+```bash
+python scripts/build_corpus.py
+python scripts/generate_seo_pages.py --limit 0   # Generate all ~692 SEO verse pages
+firebase deploy --only hosting --project "$PROJECT_ID"
+```
+
+In the Firebase Console → **Authentication → Sign-in method**, enable **Google** provider and add your custom domain / `.web.app` domain to Authorized Domains.
+
+---
+
+## 5. Optional: Secure Daily Digest via Cloud Scheduler (OIDC Auth)
+
+Because Cloud Run allows unauthenticated web traffic, `/api/trigger-daily-story` verifies Google OIDC JWTs inside FastAPI (`SCHEDULER_SERVICE_ACCOUNT` + `SCHEDULER_AUDIENCE`).
+
+```bash
+gcloud scheduler jobs create http daily-vedanta-digest \
+  --location="$REGION" \
+  --schedule="0 6 * * *" \
+  --time-zone="Asia/Kolkata" \
+  --uri="https://YOUR-CLOUD-RUN-URL/api/trigger-daily-story" \
+  --http-method=POST \
+  --oidc-service-account-email="scheduler-sa@${PROJECT_ID}.iam.gserviceaccount.com"
+```

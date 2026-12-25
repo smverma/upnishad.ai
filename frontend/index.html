@@ -1,85 +1,215 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vedic Wisdom AI</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=2">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Upnishad.ai — Citation-Verified Vedanta Study Companion</title>
+  <meta name="description" content="Explore the Bhagavad Gita and Principal Upanishads (Isha, Katha, Mandukya) with verified Sanskrit shlokas, Gita-Upanishad cross-links, and calm philosophical inquiry in English, Hindi, Marathi, and Gujarati." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Gujarati:wght@400;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
-
 <body>
-    <div class="background-orb"></div>
-    <div class="container">
-        <header>
-            <div class="header-content">
-                <div class="title-section">
-                    <h1>Vedic Wisdom AI</h1>
-                    <p>Ask the ancient scriptures for guidance.</p>
-                </div>
-                <button id="shloka-btn" class="shloka-btn" title="Shloka of the Day">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-                        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-                    </svg>
-                    <span>Shloka of the Day</span>
-                </button>
-            </div>
-        </header>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand-group">
+        <a href="index.html" class="brand-mark" aria-label="Upnishad.ai Home">ॐ</a>
+        <div class="brand-text">
+          <div class="brand-row">
+            <h1>Upnishad.ai</h1>
+            <span class="pill-badge" data-i18n="badgeLamp">AI as Lamp, Not Guru</span>
+          </div>
+          <p class="subtitle" data-i18n="brandSubtitle">Citation-verified Bhagavad Gita &amp; Principal Upanishads</p>
+        </div>
+      </div>
 
-        <div class="mode-tabs">
-            <button class="mode-tab active" data-mode="chat">Chat</button>
-            <a href="deep_dive.html" class="mode-tab"
-                style="text-decoration: none; color: inherit; text-align: center; line-height: 2.5rem;">Deep Dive
-                Console ↗</a>
+      <div class="header-controls">
+        <!-- Language Switcher: EN / HI / MR / GU -->
+        <div class="lang-switcher" role="group" aria-label="Language selector">
+          <button class="lang-btn" data-lang="en">EN</button>
+          <button class="lang-btn" data-lang="hi">हिन्दी</button>
+          <button class="lang-btn" data-lang="mr">मराठी</button>
+          <button class="lang-btn" data-lang="gu">ગુજરાતી</button>
         </div>
 
-        <main class="chat-container">
-            <div id="chat-history" class="chat-history">
-                <div class="message bot-message">Namaste! I am your guide to the wisdom of the Upanishads and Bhagavad
-                    Gita. How can I help you today?</div>
-            </div>
-            <!-- Cosmic Spinner Overlay (Hidden by default) -->
-            <div id="loading-overlay" class="loading-overlay hidden">
-                <div class="spinner-container">
-                    <div class="cosmic-ring ring-1"></div>
-                    <div class="cosmic-ring ring-2"></div>
-                    <div class="cosmic-ring ring-3"></div>
-                    <div class="cosmic-core">ॐ</div>
-                </div>
-                <p class="loading-text">Consulting the Archives...</p>
-            </div>
+        <button id="prefs-btn" class="ghost-btn" type="button" data-i18n="preferences">Preferences</button>
+        <div id="auth-slot"></div>
+      </div>
+    </header>
 
-            <div class="suggestions-container">
-                <button class="suggestion-chip">What is Karma?</button>
-                <button class="suggestion-chip">What is Moksha?</button>
-                <button class="suggestion-chip">How to control the mind?</button>
-                <button class="suggestion-chip">What is Dharma?</button>
+    <!-- Zero-Token Contextual Welcome Banner -->
+    <section id="welcome-banner" class="welcome-banner" aria-live="polite">
+      <div class="welcome-copy">
+        <h2 id="welcome-headline">Explore the Upanishads &amp; Bhagavad Gita — grounded in primary Sanskrit texts.</h2>
+        <p id="welcome-subtext"></p>
+      </div>
+      <div id="welcome-actions" class="welcome-actions"></div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="workspace-grid">
+      <!-- Left Column: Personalized Cards + Inquiry -->
+      <main class="study-column">
+        <!-- Personalized Daily Shloka + 7-Day Track -->
+        <section class="cards-row">
+          <article class="surface-card daily-card">
+            <div class="card-head">
+              <span id="daily-card-label" class="accent-label" data-i18n="dailyCardTitleGuest">Shloka of the Day</span>
+              <button id="daily-verse-link" class="link-btn mono" type="button"></button>
             </div>
-            <div class="input-area">
-                <input type="text" id="user-input" placeholder="Ask a question..." autocomplete="off">
-                <button id="send-btn">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="22" y1="2" x2="11" y2="13"></line>
-                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                    </svg>
-                </button>
+            <div id="daily-sanskrit" class="sanskrit-snippet"></div>
+            <p id="daily-meaning" class="muted-copy"></p>
+          </article>
+
+          <article class="surface-card track-card">
+            <div class="card-head">
+              <span id="track-title" class="accent-label" data-i18n="trackCardTitle">Guided 7-Day Study Track</span>
+              <span id="track-pct" class="muted-small">1/7</span>
             </div>
-        </main>
+            <p id="track-next-topic" class="muted-copy"></p>
+            <div class="progress-bar"><div id="track-progress-fill" class="progress-fill"></div></div>
+            <div class="track-footer">
+              <button id="track-resume-btn" class="link-btn" type="button" data-i18n="resumeTrack">Study Next Mantra →</button>
+              <a href="verses/index.html" class="muted-link" data-i18n="exploreVerses">Browse SEO Verse Index</a>
+            </div>
+          </article>
+        </section>
 
-        <footer>
-            <!-- <button id="daily-story-btn" class="secondary-btn">Generate Daily Wisdom</button> -->
-        </footer>
+        <!-- Grounded Inquiry Section -->
+        <section class="chat-panel surface-card">
+          <div class="chat-panel-head">
+            <h2 data-i18n="askHeading">Ask the Texts</h2>
+            <div class="mode-toggle" role="tablist">
+              <button id="mode-practical" class="mode-pill active" data-mode="practical" type="button" data-i18n="modePractical">Practical</button>
+              <button id="mode-deep" class="mode-pill" data-mode="deep" type="button" data-i18n="modeDeep">Deep Dive</button>
+            </div>
+          </div>
 
-        <!-- Shloka Modal Removed -->
+          <div id="chat-history" class="chat-history"></div>
 
+          <div id="loading-bar" class="loading-bar hidden">
+            <span class="spinner-dot"></span>
+            <span data-i18n="consultingText">Consulting verified scriptures...</span>
+          </div>
+
+          <div id="starter-chips" class="starter-chips"></div>
+
+          <form id="ask-form" class="ask-form">
+            <input id="user-input" type="text" maxlength="300" autocomplete="off"
+              placeholder="Ask about Karma, Mind, Atman, or enter a verse (e.g. BG 2.47, Isha 1)..." />
+            <button id="send-btn" type="submit" class="primary-btn" data-i18n="sendBtn">Ask</button>
+          </form>
+
+          <div class="chat-meta-row">
+            <span id="quota-label" class="muted-small"></span>
+            <span class="muted-small" data-i18n="zeroHallucinationNote">Verified Devanagari is always rendered directly from primary texts</span>
+          </div>
+        </section>
+      </main>
+
+      <!-- Right Column: Glass-Box Citation Drawer & Saved Verses -->
+      <aside class="drawer-column">
+        <section class="surface-card drawer-card">
+          <div class="card-head">
+            <div>
+              <h2 data-i18n="drawerTitle">Glass-Box Citation Drawer</h2>
+              <p class="muted-small" data-i18n="drawerSubtitle">Click any citation badge to inspect exact Sanskrit &amp; cross-links</p>
+            </div>
+            <span class="pill-badge" data-i18n="drawerBadge">Verified Primary Text</span>
+          </div>
+
+          <div id="verse-drawer-body" class="verse-drawer-body"></div>
+        </section>
+
+        <section class="surface-card bookmarks-card">
+          <div class="card-head">
+            <h3 data-i18n="savedVersesTitle">Saved Verses</h3>
+            <span id="sync-status" class="muted-small"></span>
+          </div>
+          <div id="bookmarks-list" class="bookmarks-list"></div>
+        </section>
+      </aside>
     </div>
-    <script src="script.js?v=5"></script>
-</body>
 
+    <!-- Trust, Safety & Transparency Footer -->
+    <footer class="app-footer">
+      <p data-i18n="footerDisclaimer">Upnishad.ai is an educational Vedanta study tool—not a guru, religious authority, or medical/mental-health advisor.</p>
+      <p class="muted-small" data-i18n="privacyNote">Privacy: Avoid entering personally identifying secrets. Signed-in users can delete all data in 1 click.</p>
+    </footer>
+  </div>
+
+  <!-- 15-Second Preference Onboarding & Settings Modal -->
+  <div id="prefs-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="prefs-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="prefs-modal-title" data-i18n="modalTitle">Personalize Your Study Companion</h2>
+          <p class="muted-small" data-i18n="modalSubtitle">Your welcome banner, daily mantra, and answers adapt to these preferences.</p>
+        </div>
+        <button id="close-prefs-btn" class="ghost-btn" type="button" data-i18n="closeBtn">Close</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="pref-group">
+          <label data-i18n="qLang">1. Preferred Language</label>
+          <div id="pref-lang-grid" class="option-grid grid-4"></div>
+        </div>
+        <div class="pref-group">
+          <label data-i18n="qFocus">2. What brings you here?</label>
+          <div id="pref-focus-grid" class="option-grid grid-2"></div>
+        </div>
+        <div class="pref-group">
+          <label data-i18n="qDepth">3. Default Explanation Depth</label>
+          <div id="pref-depth-grid" class="option-grid grid-2"></div>
+        </div>
+        <div class="pref-group">
+          <label data-i18n="qCorpus">4. Scripture Focus</label>
+          <div id="pref-corpus-grid" class="option-grid grid-3"></div>
+        </div>
+        <div class="pref-group">
+          <label data-i18n="qScript">5. Script Display</label>
+          <div id="pref-script-grid" class="option-grid grid-2"></div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button id="delete-data-btn" class="danger-link hidden" type="button" data-i18n="deleteDataBtn">Delete My Data</button>
+        <div class="modal-foot-right">
+          <button id="save-prefs-btn" class="primary-btn" type="button" data-i18n="savePrefsBtn">Save Preferences</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Profile Sign-In Modal (Used automatically when Firebase Auth keys are not configured) -->
+  <div id="local-auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <div>
+          <h2>Local Profile Sign-In</h2>
+          <p class="muted-small">Firebase Web API keys are not set yet. Sign in locally to test full backend preference tracking &amp; contextual welcome.</p>
+        </div>
+        <button id="close-local-auth" class="ghost-btn" type="button">Close</button>
+      </div>
+      <form id="local-auth-form" class="modal-body">
+        <div class="pref-group">
+          <label for="local-name-input">Your First Name</label>
+          <input id="local-name-input" type="text" required maxlength="40" placeholder="e.g., Saurabh" />
+        </div>
+        <div class="pref-group">
+          <label for="local-email-input">Email (optional)</label>
+          <input id="local-email-input" type="email" maxlength="80" placeholder="you@gmail.com" />
+        </div>
+        <button type="submit" class="primary-btn full-width">Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="i18n.js?v=3"></script>
+  <script src="app.js?v=3"></script>
+</body>
 </html>

@@ -1,0 +1,50 @@
+"""Tests for SQLite FTS5 scripture corpus, exact reference lookup, cross-links, and multilingual search."""
+
+from datetime import date
+from app.rag.corpus import ScriptureCorpus
+
+
+def test_corpus_contains_gita_and_three_upanishads():
+    corpus = ScriptureCorpus()
+    stats = corpus.stats()
+    assert stats["texts"]["gita"]["count"] >= 630
+    assert stats["texts"]["isha"]["count"] == 18
+    assert stats["texts"]["mandukya"]["count"] == 12
+    assert stats["texts"]["katha"]["count"] >= 20
+
+
+def test_exact_reference_normalization_and_cross_links():
+    corpus = ScriptureCorpus()
+    assert corpus.normalize_verse_id("bg 2:47") == "BG 2.47"
+    assert corpus.normalize_verse_id("Gita Chapter 6, Verse 26") == "BG 6.26"
+    assert corpus.normalize_verse_id("Isha Upanishad 1") == "ISHA 1"
+    assert corpus.normalize_verse_id("Katha 1.3.3") == "KATHA 1.3.3"
+    assert corpus.normalize_verse_id("Mandukya Mantra 2") == "MANDUKYA 2"
+
+    hits = corpus.search("BG 2.47", top_k=3)
+    assert hits[0]["id"] == "BG 2.47"
+    assert hits[0]["match_type"] == "exact_ref"
+    linked_ids = {h["id"] for h in hits[1:]}
+    assert "ISHA 1" in linked_ids or "ISHA 2" in linked_ids
+
+
+def test_multilingual_search_en_hi_mr_gu():
+    corpus = ScriptureCorpus()
+    for q in [
+        "How do I calm an anxious mind?",
+        "मन शांत कैसे करें",
+        "चंचल मन शांत कसे करावे",
+        "આત્મા અને બ્રહ્મ",
+    ]:
+        hits = corpus.search(q, top_k=3)
+        assert len(hits) >= 1, f"Expected hits for query: {q}"
+        assert hits[0]["sanskrit"].strip() != ""
+
+
+def test_daily_verse_is_deterministic_by_date_and_focus():
+    corpus = ScriptureCorpus()
+    d = date(2026, 12, 25)
+    v1 = corpus.get_daily_verse(focus="mental_clarity", target_date=d)
+    v2 = corpus.get_daily_verse(focus="mental_clarity", target_date=d)
+    assert v1["id"] == v2["id"]
+    assert v1["sanskrit"].strip() != ""

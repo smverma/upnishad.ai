@@ -1,10 +1,19 @@
-.env
+# Python
 __pycache__/
-*.pyc
-.DS_Store
+*.py[cod]
+.venv/
 venv/
-.idea/
-.vscode/
-data/ # Assuming data handles might be large or private, but usually safe to ignore if just raw texts
+.pytest_cache/
 
+# Secrets & local runtime state
+.env
+.env.*
+!.env.example
+app/data/local_state.db
 server_debug_log.txt
+*.log
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
