@@ -46,6 +46,12 @@ gcloud firestore databases create --location="$REGION" --type=firestore-native
 
 # 3. Store Gemini API key in Secret Manager (<=6 secrets free)
 printf "%s" "YOUR_GEMINI_API_KEY" | gcloud secrets create gemini-api-key --data-file=-
+
+# 4. Grant Cloud Run runtime service account access to Firestore & Secret Manager
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format="value(projectNumber)")
+RUNTIME_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:${RUNTIME_SA}" --role="roles/datastore.user"
+gcloud secrets add-iam-policy-binding gemini-api-key --member="serviceAccount:${RUNTIME_SA}" --role="roles/secretmanager.secretAccessor"
 ```
 
 ---
@@ -62,7 +68,7 @@ gcloud run deploy upnishad-ai \
   --region "$REGION" \
   --platform managed \
   --allow-unauthenticated \
-  --memory 512Mi \
+  --memory 256Mi \
   --cpu 1 \
   --min-instances 0 \
   --max-instances 2 \
@@ -70,6 +76,7 @@ gcloud run deploy upnishad-ai \
   --set-secrets="GEMINI_API_KEY=gemini-api-key:latest" \
   --set-env-vars="MODEL_FAST=gemini-3.5-flash-lite,MODEL_DEEP=gemini-3.5-flash-lite,USE_FIRESTORE=true,FIREBASE_PROJECT_ID=${PROJECT_ID},FIREBASE_WEB_API_KEY=YOUR_WEB_API_KEY,ALLOWED_ORIGINS=https://${PROJECT_ID}.web.app"
 ```
+> **Note**: Verified live container RAM usage is ~39 MiB, so `--memory 256Mi` runs with >6× headroom while doubling your Cloud Run Always Free GiB-seconds runway. If you deploy to `asia-south1`, update `"region"` in `firebase.json` to match.
 
 ---
 

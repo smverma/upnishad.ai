@@ -173,7 +173,7 @@
   }
 
   // ------------------------------------------------------------------
-  // Firebase Auth SDK (Dynamic Load only when configured)
+  // Firebase Auth SDK (Dynamic Load + Auto 1-Hour JWT Token Refresh)
   // ------------------------------------------------------------------
   async function initFirebaseIfConfigured() {
     const fb = state.config.firebase;
@@ -185,11 +185,11 @@
       state.firebaseAuth = { auth: authMod.getAuth(fbApp), mod: authMod };
       return new Promise((resolve) => {
         let settled = false;
-        authMod.onAuthStateChanged(state.firebaseAuth.auth, async (fbUser) => {
+        authMod.onIdTokenChanged(state.firebaseAuth.auth, async (fbUser) => {
           state.idToken = fbUser ? await fbUser.getIdToken() : null;
           if (!fbUser) state.authenticated = false;
-          await fetchMe();
           if (!settled) {
+            await fetchMe();
             settled = true;
             resolve(true);
           }
@@ -199,6 +199,44 @@
       console.warn("Firebase Web SDK unavailable; using guest/local mode:", err);
       return false;
     }
+  }
+
+  async function refreshTokenIfNeeded() {
+    if (state.firebaseAuth && state.firebaseAuth.auth.currentUser) {
+      try {
+        state.idToken = await state.firebaseAuth.auth.currentUser.getIdToken();
+      } catch (_) {}
+    }
+  }
+
+  // Lazy Cloudflare Turnstile support when TURNSTILE_SITE_KEY is configured on GCP
+  let turnstileLoaded = false;
+  async function getTurnstileTokenIfEnabled() {
+    const siteKey = state.config.turnstile_site_key;
+    if (!siteKey || state.authenticated) return null;
+    if (!turnstileLoaded) {
+      await new Promise((resolve) => {
+        const s = document.createElement("script");
+        s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        s.async = true;
+        s.onload = () => { turnstileLoaded = true; resolve(); };
+        s.onerror = () => resolve();
+        document.head.appendChild(s);
+      });
+    }
+    if (!window.turnstile) return null;
+    return new Promise((resolve) => {
+      const host = document.createElement("div");
+      host.style.display = "none";
+      document.body.appendChild(host);
+      const timer = setTimeout(() => { host.remove(); resolve(null); }, 4000);
+      window.turnstile.render(host, {
+        sitekey: siteKey,
+        execution: "execute",
+        callback: (token) => { clearTimeout(timer); host.remove(); resolve(token); },
+        "error-callback": () => { clearTimeout(timer); host.remove(); resolve(null); },
+      });
+    });
   }
 
   async function triggerSignIn() {
@@ -384,6 +422,8 @@
     appendUserMessage(clean);
 
     try {
+      await refreshTokenIfNeeded();
+      const turnstileToken = await getTurnstileTokenIfEnabled();
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: authHeaders(),
@@ -394,6 +434,7 @@
           focus: state.prefs.focus,
           corpus_filter: state.prefs.corpus,
           history: state.history.slice(-2),
+          turnstile_token: turnstileToken,
         }),
       });
       const data = await res.json();

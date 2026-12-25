@@ -133,6 +133,17 @@ def _build_deterministic_fallback(
     }
 
 
+_genai_clients: Dict[str, Any] = {}
+
+
+def _get_genai_client(api_key: str):
+    if api_key not in _genai_clients:
+        from google import genai
+
+        _genai_clients[api_key] = genai.Client(api_key=api_key)
+    return _genai_clients[api_key]
+
+
 def _call_gemini_structured(
     *,
     query: str,
@@ -144,10 +155,9 @@ def _call_gemini_structured(
     settings: Settings,
 ) -> Dict[str, Any]:
     """Single structured JSON call to Gemini (zero Devanagari sent or requested)."""
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = _get_genai_client(settings.gemini_api_key)
     model_name = settings.model_deep if depth == "deep" else settings.model_fast
     max_tokens = settings.max_output_tokens_deep if depth == "deep" else settings.max_output_tokens_chat
     lang_name = LANGUAGE_NAMES[normalize_lang(lang)]
@@ -204,11 +214,14 @@ def _call_gemini_structured(
         f"User Question: {query}"
     )
 
+    # Cap/disable thinking tokens on grounded RAG to avoid surprise $2.50/1M output token charges
+    thinking_budget = 0 if depth != "deep" else 256
     config_kwargs: Dict[str, Any] = {
         "system_instruction": system_prompt,
         "temperature": 0.35,
         "max_output_tokens": max_tokens,
         "response_mime_type": "application/json",
+        "thinking_config": types.ThinkingConfig(thinking_budget=thinking_budget),
     }
 
     response = client.models.generate_content(
