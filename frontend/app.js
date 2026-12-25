@@ -11,6 +11,7 @@
   const LS_BOOKMARKS_KEY = "upnishad_bookmarks_v2";
   const LS_LOCAL_USER_KEY = "upnishad_local_user_v2";
   const LS_TRACKS_PROGRESS_KEY = "upnishad_tracks_progress_v2";
+  const LS_ENTRY_SEEN_KEY = "upnishad_entry_seen_v1";
 
   const GOOGLE_G_SVG = `<svg class="google-g-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.44a5.51 5.51 0 0 1-2.39 3.61v3h3.86c2.26-2.08 3.58-5.15 3.58-8.85z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.86-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.28v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.28A7.22 7.22 0 0 1 4.9 12c0-.79.14-1.56.37-2.28V6.63H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.37l3.99-3.09z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.59 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.63l3.99 3.09C6.22 6.86 8.87 4.75 12 4.75z"/></svg>`;
 
@@ -54,6 +55,11 @@
     selectedRating: 0,
     heroPaused: false,
     heroSlideIndex: 0,
+    sessionId: `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`,
+    sessionStartedAt: Date.now(),
+    sessionStartedSent: false,
+    adminTab: "users",
+    adminData: null,
   };
 
   let draftPrefs = { ...state.prefs };
@@ -271,15 +277,287 @@
   // Overlays & Sheets
   // ------------------------------------------------------------------
   function closeAllOverlays() {
-    ["verse-sheet-backdrop", "saved-sheet-backdrop", "prefs-modal", "local-auth-modal", "waitlist-modal"].forEach(
-      (id) => {
-        const el = document.getElementById(id);
-        if (el) el.classList.add("hidden");
-      }
-    );
+    [
+      "verse-sheet-backdrop",
+      "saved-sheet-backdrop",
+      "prefs-modal",
+      "local-auth-modal",
+      "waitlist-modal",
+      "welcome-gate-modal",
+      "admin-modal",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    });
     state.menuOpen = false;
     const dd = document.getElementById("user-dropdown");
     if (dd) dd.classList.add("hidden");
+  }
+
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.round(Number(sec || 0)));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    if (m < 60) return rem ? `${m}m ${rem}s` : `${m}m`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m`;
+  }
+
+  function formatTimestamp(iso) {
+    if (!iso) return "—";
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    } catch (_) {
+      return iso.slice(0, 16);
+    }
+  }
+
+  function sendSessionHeartbeat(isStart = false) {
+    if (!state.authenticated) return;
+    const durationSec = Math.max(0, Math.round((Date.now() - state.sessionStartedAt) / 1000));
+    try {
+      fetch("/api/session/heartbeat", {
+        method: "POST",
+        headers: authHeaders(),
+        keepalive: true,
+        body: JSON.stringify({
+          session_id: state.sessionId,
+          duration_sec: durationSec,
+          language: state.prefs.language,
+          is_start: Boolean(isStart),
+        }),
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function refreshWhatsAppCardPreview() {
+    const img = document.getElementById("wa-card-preview");
+    const sel = document.getElementById("wa-lang-select");
+    if (!img) return;
+    const lang = (sel && sel.value) || state.prefs.language || "en";
+    const focus = state.prefs.focus || "daily_verse";
+    img.src = `/api/daily-card.png?lang=${encodeURIComponent(lang)}&focus=${encodeURIComponent(focus)}`;
+  }
+
+  function maybeShowWelcomeGate() {
+    if (state.authenticated) return;
+    try {
+      if (localStorage.getItem(LS_ENTRY_SEEN_KEY) === "1") return;
+    } catch (_) {
+      return;
+    }
+    const btn = document.getElementById("gate-google-btn");
+    const fbEnabled = state.config.firebase && state.config.firebase.enabled;
+    if (btn) {
+      btn.innerHTML = `${fbEnabled ? GOOGLE_G_SVG : ""}<span>${escapeHtml(
+        fbEnabled ? t("gateGoogleBtn") : t("signInDemo")
+      )}</span>`;
+    }
+    const modal = document.getElementById("welcome-gate-modal");
+    if (modal) modal.classList.remove("hidden");
+  }
+
+  async function openAdminModal() {
+    if (!(state.user && state.user.is_admin)) return;
+    closeAllOverlays();
+    const modal = document.getElementById("admin-modal");
+    const body = document.getElementById("admin-dashboard-body");
+    if (!modal || !body) return;
+    modal.classList.remove("hidden");
+    body.innerHTML = `<p class="muted-small">Loading live analytics...</p>`;
+    try {
+      await refreshTokenIfNeeded();
+      const res = await fetch("/api/admin/overview", { headers: authHeaders() });
+      if (!res.ok) {
+        body.innerHTML = `<p class="muted-small">Unable to load admin dashboard (${res.status}).</p>`;
+        return;
+      }
+      state.adminData = await res.json();
+      renderAdminDashboard();
+    } catch (_) {
+      body.innerHTML = `<p class="muted-small">Network error loading analytics.</p>`;
+    }
+  }
+
+  function renderAdminDashboard() {
+    const body = document.getElementById("admin-dashboard-body");
+    const data = state.adminData;
+    if (!body || !data) return;
+    const s = data.summary || {};
+
+    const kpis = `
+      <div class="admin-kpi-grid">
+        <div class="admin-kpi">
+          <div class="admin-kpi-label">Signed-In Users</div>
+          <div class="admin-kpi-val">${s.total_users || 0}</div>
+          <div class="muted-small">${s.active_today || 0} active today</div>
+        </div>
+        <div class="admin-kpi">
+          <div class="admin-kpi-label">Avg Session</div>
+          <div class="admin-kpi-val">${formatDuration(s.avg_session_sec || 0)}</div>
+          <div class="muted-small">${s.total_sessions || 0} sessions tracked</div>
+        </div>
+        <div class="admin-kpi">
+          <div class="admin-kpi-label">6 AM WhatsApp</div>
+          <div class="admin-kpi-val">${s.active_whatsapp_subscribers || 0}</div>
+          <div class="muted-small">${data.twilio_configured ? "Twilio live" : "Preview mode"}</div>
+        </div>
+        <div class="admin-kpi">
+          <div class="admin-kpi-label">Avg Rating</div>
+          <div class="admin-kpi-val">${s.avg_rating ? `${s.avg_rating} ★` : "—"}</div>
+          <div class="muted-small">${s.total_feedback || 0} feedback items</div>
+        </div>
+      </div>
+    `;
+
+    const tabs = `
+      <div class="admin-tabs">
+        <button type="button" class="admin-tab ${state.adminTab === "users" ? "active" : ""}" data-admin-tab="users">Users &amp; Duration (${(data.users || []).length})</button>
+        <button type="button" class="admin-tab ${state.adminTab === "sessions" ? "active" : ""}" data-admin-tab="sessions">Recent Sessions (${(data.sessions || []).length})</button>
+        <button type="button" class="admin-tab ${state.adminTab === "feedback" ? "active" : ""}" data-admin-tab="feedback">Ratings &amp; Suggestions (${(data.feedback || []).length})</button>
+        <button type="button" class="admin-tab ${state.adminTab === "whatsapp" ? "active" : ""}" data-admin-tab="whatsapp">WhatsApp (${(data.whatsapp_subscribers || []).length})</button>
+      </div>
+    `;
+
+    let panelHtml = "";
+    if (state.adminTab === "users") {
+      const rows = (data.users || [])
+        .map((u) => {
+          const pic = safeImageUrl(u.picture);
+          const init = (String(u.first_name || "U").charAt(0) || "U").toUpperCase();
+          const av = pic
+            ? `<img class="user-avatar" src="${escapeHtml(pic)}" alt="" referrerpolicy="no-referrer" />`
+            : `<span class="user-avatar-fallback">${escapeHtml(init)}</span>`;
+          return `
+            <tr>
+              <td><div class="admin-user-cell">${av}<div><strong>${escapeHtml(u.first_name)}</strong><div class="muted-small">${escapeHtml(u.email)}</div></div></div></td>
+              <td>${formatTimestamp(u.last_login_at)}</td>
+              <td>${u.login_count || 1}</td>
+              <td><strong>${formatDuration(u.last_session_duration_sec)}</strong></td>
+              <td>${formatDuration(u.total_active_sec)}</td>
+              <td><span class="admin-pill">${escapeHtml((u.language || "en").toUpperCase())}</span></td>
+            </tr>
+          `;
+        })
+        .join("");
+      panelHtml = `
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>User</th><th>Last Login</th><th>Logins</th><th>Last Duration</th><th>Total Time</th><th>Lang</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="6" class="muted-small">No signed-in users recorded yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+      `;
+    } else if (state.adminTab === "sessions") {
+      const rows = (data.sessions || [])
+        .map(
+          (sess) => `
+            <tr>
+              <td><strong>${escapeHtml(sess.first_name)}</strong><div class="muted-small">${escapeHtml(sess.email)}</div></td>
+              <td>${formatTimestamp(sess.started_at)}</td>
+              <td>${formatTimestamp(sess.last_ping_at)}</td>
+              <td><strong>${formatDuration(sess.duration_sec)}</strong></td>
+              <td><span class="admin-pill">${escapeHtml((sess.language || "en").toUpperCase())}</span></td>
+            </tr>
+          `
+        )
+        .join("");
+      panelHtml = `
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>User</th><th>Started</th><th>Last Active</th><th>Duration</th><th>Lang</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="5" class="muted-small">No sessions logged yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+      `;
+    } else if (state.adminTab === "feedback") {
+      const rows = (data.feedback || [])
+        .map(
+          (f) => `
+            <tr>
+              <td><span class="admin-pill">${escapeHtml(f.kind || "feedback")}</span></td>
+              <td>${f.rating ? `<strong>${f.rating}/5 ★</strong>` : "—"}</td>
+              <td>${escapeHtml(f.note || f.verse_id || "—")}</td>
+              <td>${escapeHtml(f.name || "Guest")}<div class="muted-small">${escapeHtml(f.email || "")}</div></td>
+              <td>${formatTimestamp(f.created_at)}</td>
+            </tr>
+          `
+        )
+        .join("");
+      panelHtml = `
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Type</th><th>Rating</th><th>Message / Verse</th><th>From</th><th>Date</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="5" class="muted-small">No ratings or suggestions yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+      `;
+    } else if (state.adminTab === "whatsapp") {
+      const rows = (data.whatsapp_subscribers || [])
+        .map(
+          (sub) => `
+            <tr>
+              <td class="mono">${escapeHtml(sub.phone_masked)}</td>
+              <td><span class="admin-pill">${escapeHtml((sub.language || "en").toUpperCase())}</span></td>
+              <td><span class="admin-pill ${sub.active ? "ok" : ""}">${sub.active ? "Active" : "Unsubscribed"}</span></td>
+              <td>${formatTimestamp(sub.subscribed_at)}</td>
+              <td>${escapeHtml(sub.last_sent_date || "Not sent yet")}</td>
+            </tr>
+          `
+        )
+        .join("");
+      panelHtml = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span class="muted-small">Daily schedule: 06:00 AM IST via GitHub Actions cron</span>
+          <button id="admin-preview-wa-btn" class="ghost-btn" type="button">Preview 6 AM Broadcast (Dry Run)</button>
+        </div>
+        <div id="admin-wa-preview-result" class="muted-small hidden"></div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>WhatsApp Number</th><th>Lang</th><th>Status</th><th>Subscribed</th><th>Last Sent</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="5" class="muted-small">No WhatsApp subscribers yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    body.innerHTML = `${kpis}${tabs}${panelHtml}`;
+    body.querySelectorAll("[data-admin-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.adminTab = btn.getAttribute("data-admin-tab");
+        renderAdminDashboard();
+      });
+    });
+
+    const prevWaBtn = document.getElementById("admin-preview-wa-btn");
+    if (prevWaBtn) {
+      prevWaBtn.addEventListener("click", async () => {
+        prevWaBtn.disabled = true;
+        const out = document.getElementById("admin-wa-preview-result");
+        try {
+          const res = await fetch("/api/admin/trigger-daily-whatsapp?dry_run=true", {
+            method: "POST",
+            headers: authHeaders(),
+          });
+          const d = await res.json();
+          if (out) {
+            out.classList.remove("hidden");
+            out.textContent = `Dry run (${d.date}): ${d.total_active_subscribers} active subscriber(s), Twilio ${
+              d.twilio_configured ? "configured" : "not configured yet"
+            }.`;
+          }
+        } catch (_) {
+          if (out) {
+            out.classList.remove("hidden");
+            out.textContent = "Preview failed.";
+          }
+        } finally {
+          prevWaBtn.disabled = false;
+        }
+      });
+    }
   }
 
   function openSavedSheet() {
@@ -467,8 +745,18 @@
           state.tracksProgress = { ...state.tracksProgress, ...data.user.tracks_progress };
         }
         saveLocalState();
+        if (!state.sessionStartedSent) {
+          state.sessionStartedSent = true;
+          state.sessionStartedAt = Date.now();
+          sendSessionHeartbeat(true);
+        }
       }
       renderAll();
+      const waSel = document.getElementById("wa-lang-select");
+      if (waSel && waSel.value !== state.prefs.language) {
+        waSel.value = state.prefs.language;
+      }
+      refreshWhatsAppCardPreview();
     } catch (err) {
       console.error("Failed to fetch /api/me:", err);
     }
@@ -652,6 +940,14 @@
               <div class="user-dropdown-meta">🔥 ${streak}${escapeHtml(t("streakSuffix"))}</div>
             </div>
           </div>
+          ${
+            state.user.is_admin
+              ? `<button id="menu-admin-btn" class="dropdown-item" type="button" role="menuitem">
+                  <span>📊 Admin Dashboard</span>
+                  <span class="admin-pill">Owner</span>
+                </button>`
+              : ""
+          }
           <button id="menu-prefs-btn" class="dropdown-item" type="button" role="menuitem">
             <span>${escapeHtml(t("preferences"))}</span>
           </button>
@@ -675,6 +971,13 @@
         if (dd) dd.classList.toggle("hidden", !state.menuOpen);
         e.currentTarget.setAttribute("aria-expanded", String(state.menuOpen));
       });
+      const adminBtn = document.getElementById("menu-admin-btn");
+      if (adminBtn) {
+        adminBtn.addEventListener("click", () => {
+          state.menuOpen = false;
+          openAdminModal();
+        });
+      }
       document.getElementById("menu-prefs-btn").addEventListener("click", () => {
         state.menuOpen = false;
         openPrefsModal();
@@ -1381,17 +1684,110 @@
       });
     }
 
+    // First-Visit Google vs Guest Welcome Gate
+    const gateGoogleBtn = document.getElementById("gate-google-btn");
+    const gateGuestBtn = document.getElementById("gate-guest-btn");
+    if (gateGoogleBtn) {
+      gateGoogleBtn.addEventListener("click", () => {
+        try { localStorage.setItem(LS_ENTRY_SEEN_KEY, "1"); } catch (_) {}
+        closeAllOverlays();
+        triggerSignIn();
+      });
+    }
+    if (gateGuestBtn) {
+      gateGuestBtn.addEventListener("click", () => {
+        try { localStorage.setItem(LS_ENTRY_SEEN_KEY, "1"); } catch (_) {}
+        closeAllOverlays();
+      });
+    }
+
+    // Admin Dashboard Modal Controls
+    const closeAdminBtn = document.getElementById("close-admin-btn");
+    const refreshAdminBtn = document.getElementById("admin-refresh-btn");
+    if (closeAdminBtn) closeAdminBtn.addEventListener("click", closeAllOverlays);
+    if (refreshAdminBtn) refreshAdminBtn.addEventListener("click", openAdminModal);
+
+    // Daily 6:00 AM WhatsApp Shloka Subscribe Form & Live Card Preview
+    const waLangSel = document.getElementById("wa-lang-select");
+    if (waLangSel) {
+      waLangSel.addEventListener("change", refreshWhatsAppCardPreview);
+    }
+    const waForm = document.getElementById("wa-subscribe-form");
+    if (waForm) {
+      waForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const phoneInput = document.getElementById("wa-phone-input");
+        const submitBtn = document.getElementById("wa-submit-btn");
+        const banner = document.getElementById("wa-success-banner");
+        const phone = (phoneInput.value || "").trim();
+        if (!phone) return;
+        submitBtn.disabled = true;
+        try {
+          const res = await fetch("/api/whatsapp/subscribe", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              phone,
+              language: (waLangSel && waLangSel.value) || state.prefs.language,
+              focus: state.prefs.focus,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast(data.detail || t("saveFailed"));
+            return;
+          }
+          const msg = t("waSubscribedMsg").replace("{phone}", data.phone_masked || phone);
+          if (banner) {
+            banner.innerHTML = `<span>${escapeHtml(msg)}</span><a class="text-link-btn" href="${escapeHtml(
+              data.unsubscribe_url
+            )}" target="_blank" rel="noopener">${escapeHtml(t("waUnsubLinkLabel"))}</a>`;
+            banner.classList.remove("hidden");
+          }
+          phoneInput.value = "";
+          showToast(msg);
+        } catch (_) {
+          showToast(t("connectionErr"));
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+    }
+
+    // Session Duration Beacons (low-write: only on hide/exit + every 2 min while active)
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") sendSessionHeartbeat(false);
+    });
+    window.addEventListener("pagehide", () => sendSessionHeartbeat(false));
+    setInterval(() => {
+      if (document.visibilityState === "visible") sendSessionHeartbeat(false);
+    }, 120000);
+
     document.getElementById("open-saved-btn").addEventListener("click", openSavedSheet);
     document.getElementById("close-verse-sheet").addEventListener("click", closeAllOverlays);
     document.getElementById("close-saved-sheet").addEventListener("click", closeAllOverlays);
 
-    ["verse-sheet-backdrop", "saved-sheet-backdrop", "prefs-modal", "local-auth-modal", "waitlist-modal"].forEach(
-      (id) => {
-        document.getElementById(id).addEventListener("click", (e) => {
-          if (e.target.id === id) closeAllOverlays();
+    [
+      "verse-sheet-backdrop",
+      "saved-sheet-backdrop",
+      "prefs-modal",
+      "local-auth-modal",
+      "waitlist-modal",
+      "welcome-gate-modal",
+      "admin-modal",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("click", (e) => {
+          if (e.target.id === id) {
+            if (id === "welcome-gate-modal") {
+              try { localStorage.setItem(LS_ENTRY_SEEN_KEY, "1"); } catch (_) {}
+            }
+            closeAllOverlays();
+          }
         });
       }
-    );
+    });
 
     document.addEventListener("click", (e) => {
       if (state.menuOpen && !e.target.closest("#auth-slot")) {
@@ -1463,9 +1859,10 @@
 
     if (params.get("verse")) {
       await openVerseDrawer(params.get("verse"), false, true);
-    }
-    if (params.get("ask")) {
+    } else if (params.get("ask")) {
       sendQuestion(params.get("ask"));
+    } else {
+      maybeShowWelcomeGate();
     }
   });
 })();

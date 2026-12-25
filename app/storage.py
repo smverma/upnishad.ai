@@ -118,6 +118,18 @@ class StateStore:
                     payload_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    session_id TEXT PRIMARY KEY,
+                    uid TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS whatsapp_subscribers (
+                    phone_hash TEXT PRIMARY KEY,
+                    unsubscribe_token TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -336,3 +348,386 @@ class StateStore:
             self._lru_cache.move_to_end(key)
             while len(self._lru_cache) > self._lru_max:
                 self._lru_cache.popitem(last=False)
+
+    # ------------------------------------------------------------------
+    # Session & Duration Tracking (Admin Analytics)
+    # ------------------------------------------------------------------
+    def record_session_heartbeat(
+        self,
+        *,
+        uid: str,
+        first_name: str,
+        email: str,
+        picture: str,
+        session_id: str,
+        duration_sec: int,
+        language: str = "en",
+        is_start: bool = False,
+    ) -> Dict[str, Any]:
+        """Tracks login count and session duration without double-counting across heartbeats."""
+        now = datetime.now(timezone.utc).isoformat()
+        clean_sid = "".join(ch for ch in session_id if ch.isalnum() or ch in ("-", "_"))[:64]
+        if not clean_sid:
+            clean_sid = f"s_{uid[:16]}"
+        dur = max(0, min(int(duration_sec or 0), 86400))
+
+        existing_sess: Optional[Dict[str, Any]] = None
+        if self._firestore_client is not None:
+            snap = self._firestore_client.collection("sessions").document(clean_sid).get()
+            if snap.exists:
+                existing_sess = snap.to_dict()
+        else:
+            with self._local_conn() as conn:
+                row = conn.execute(
+                    "SELECT payload_json FROM sessions WHERE session_id = ?", (clean_sid,)
+                ).fetchone()
+                if row:
+                    existing_sess = json.loads(row[0])
+
+        prev_dur = int((existing_sess or {}).get("duration_sec") or 0)
+        new_dur = max(prev_dur, dur)
+        delta_sec = max(0, new_dur - prev_dur)
+        is_new_session = existing_sess is None
+
+        sess_doc = {
+            "session_id": clean_sid,
+            "uid": uid,
+            "first_name": (first_name or "Friend")[:60],
+            "email": (email or "")[:120],
+            "picture": (picture or "")[:320],
+            "language": normalize_lang(language),
+            "started_at": (existing_sess or {}).get("started_at") or now,
+            "last_ping_at": now,
+            "duration_sec": new_dur,
+        }
+
+        if self._firestore_client is not None:
+            self._firestore_client.collection("sessions").document(clean_sid).set(sess_doc)
+        else:
+            with self._local_conn() as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO sessions (session_id, uid, payload_json, updated_at) VALUES (?, ?, ?, ?)",
+                    (clean_sid, uid, json.dumps(sess_doc, ensure_ascii=False), now),
+                )
+
+        # Roll up lightweight summary onto users/{uid} (0 extra reads on normal usage)
+        user_doc = self.get_or_create_user(uid, first_name=first_name, email=email)
+        if picture:
+            user_doc["picture"] = picture[:320]
+        if is_new_session or is_start:
+            if is_new_session:
+                user_doc["login_count"] = int(user_doc.get("login_count") or 0) + 1
+                user_doc["last_login_at"] = now
+        user_doc["last_seen_at"] = now
+        user_doc["last_session_duration_sec"] = new_dur
+        user_doc["total_active_sec"] = int(user_doc.get("total_active_sec") or 0) + delta_sec
+        self._save_user_doc(uid, user_doc)
+        return sess_doc
+
+    # ------------------------------------------------------------------
+    # Daily 6:00 AM WhatsApp Shloka Subscriptions
+    # ------------------------------------------------------------------
+    @staticmethod
+    def normalize_phone(raw: str) -> str:
+        """Normalizes Indian 10-digit or international E.164 phone numbers."""
+        cleaned = "".join(ch for ch in (raw or "").strip() if ch.isdigit() or ch == "+")
+        if cleaned.startswith("whatsapp:"):
+            cleaned = cleaned.split(":", 1)[1]
+        digits = "".join(ch for ch in cleaned if ch.isdigit())
+        if len(digits) == 10:
+            return f"+91{digits}"
+        if 11 <= len(digits) <= 15:
+            return f"+{digits}"
+        raise ValueError("Please enter a valid WhatsApp number (e.g., +919876543210).")
+
+    @staticmethod
+    def mask_phone(phone: str) -> str:
+        if len(phone) <= 6:
+            return phone
+        return f"{phone[:4]}••••{phone[-3:]}"
+
+    @staticmethod
+    def _phone_hash(phone: str) -> str:
+        import hashlib
+
+        return hashlib.sha256(phone.encode("utf-8")).hexdigest()[:32]
+
+    def subscribe_whatsapp(
+        self,
+        *,
+        phone: str,
+        language: str = "en",
+        focus: str = "daily_verse",
+        uid: str = "guest",
+    ) -> Dict[str, Any]:
+        import secrets
+
+        norm_phone = self.normalize_phone(phone)
+        p_hash = self._phone_hash(norm_phone)
+        now = datetime.now(timezone.utc).isoformat()
+        existing: Optional[Dict[str, Any]] = None
+
+        if self._firestore_client is not None:
+            snap = self._firestore_client.collection("whatsapp_subscribers").document(p_hash).get()
+            if snap.exists:
+                existing = snap.to_dict()
+        else:
+            with self._local_conn() as conn:
+                row = conn.execute(
+                    "SELECT payload_json FROM whatsapp_subscribers WHERE phone_hash = ?", (p_hash,)
+                ).fetchone()
+                if row:
+                    existing = json.loads(row[0])
+
+        token = (existing or {}).get("unsubscribe_token") or secrets.token_urlsafe(20)
+        doc = {
+            "phone_hash": p_hash,
+            "phone": norm_phone,
+            "phone_masked": self.mask_phone(norm_phone),
+            "language": normalize_lang(language),
+            "focus": focus if focus in ("mental_clarity", "dharma_purpose", "advaita_philosophy", "daily_verse") else "daily_verse",
+            "uid": uid,
+            "active": True,
+            "unsubscribe_token": token,
+            "subscribed_at": (existing or {}).get("subscribed_at") or now,
+            "updated_at": now,
+            "unsubscribed_at": "",
+            "last_sent_date": (existing or {}).get("last_sent_date") or "",
+        }
+
+        if self._firestore_client is not None:
+            self._firestore_client.collection("whatsapp_subscribers").document(p_hash).set(doc)
+        else:
+            with self._local_conn() as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO whatsapp_subscribers (phone_hash, unsubscribe_token, payload_json, updated_at) VALUES (?, ?, ?, ?)",
+                    (p_hash, token, json.dumps(doc, ensure_ascii=False), now),
+                )
+        return doc
+
+    def unsubscribe_whatsapp_by_token(self, token: str) -> bool:
+        clean_tok = (token or "").strip()
+        if not clean_tok:
+            return False
+        now = datetime.now(timezone.utc).isoformat()
+        if self._firestore_client is not None:
+            docs = (
+                self._firestore_client.collection("whatsapp_subscribers")
+                .where("unsubscribe_token", "==", clean_tok)
+                .limit(1)
+                .stream()
+            )
+            found = False
+            for snap in docs:
+                data = snap.to_dict() or {}
+                data["active"] = False
+                data["unsubscribed_at"] = now
+                data["updated_at"] = now
+                snap.reference.set(data)
+                found = True
+            return found
+
+        with self._local_conn() as conn:
+            row = conn.execute(
+                "SELECT phone_hash, payload_json FROM whatsapp_subscribers WHERE unsubscribe_token = ?",
+                (clean_tok,),
+            ).fetchone()
+            if not row:
+                return False
+            data = json.loads(row[1])
+            data["active"] = False
+            data["unsubscribed_at"] = now
+            data["updated_at"] = now
+            conn.execute(
+                "UPDATE whatsapp_subscribers SET payload_json = ?, updated_at = ? WHERE phone_hash = ?",
+                (json.dumps(data, ensure_ascii=False), now, row[0]),
+            )
+            return True
+
+    def unsubscribe_whatsapp_by_phone(self, raw_phone: str) -> bool:
+        try:
+            norm = self.normalize_phone(raw_phone)
+        except ValueError:
+            return False
+        p_hash = self._phone_hash(norm)
+        now = datetime.now(timezone.utc).isoformat()
+        if self._firestore_client is not None:
+            ref = self._firestore_client.collection("whatsapp_subscribers").document(p_hash)
+            snap = ref.get()
+            if not snap.exists:
+                return False
+            data = snap.to_dict() or {}
+            data["active"] = False
+            data["unsubscribed_at"] = now
+            data["updated_at"] = now
+            ref.set(data)
+            return True
+
+        with self._local_conn() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM whatsapp_subscribers WHERE phone_hash = ?", (p_hash,)
+            ).fetchone()
+            if not row:
+                return False
+            data = json.loads(row[0])
+            data["active"] = False
+            data["unsubscribed_at"] = now
+            data["updated_at"] = now
+            conn.execute(
+                "UPDATE whatsapp_subscribers SET payload_json = ?, updated_at = ? WHERE phone_hash = ?",
+                (json.dumps(data, ensure_ascii=False), now, p_hash),
+            )
+            return True
+
+    def list_active_whatsapp_subscribers(self, limit: int = 500) -> List[Dict[str, Any]]:
+        results: List[Dict[str, Any]] = []
+        if self._firestore_client is not None:
+            docs = (
+                self._firestore_client.collection("whatsapp_subscribers")
+                .where("active", "==", True)
+                .limit(limit)
+                .stream()
+            )
+            for snap in docs:
+                d = snap.to_dict()
+                if d:
+                    results.append(d)
+            return results
+
+        with self._local_conn() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM whatsapp_subscribers ORDER BY updated_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            for r in rows:
+                d = json.loads(r[0])
+                if d.get("active"):
+                    results.append(d)
+            return results
+
+    def mark_whatsapp_sent(self, phone_hash: str, sent_date: str) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        if self._firestore_client is not None:
+            ref = self._firestore_client.collection("whatsapp_subscribers").document(phone_hash)
+            snap = ref.get()
+            if snap.exists:
+                data = snap.to_dict() or {}
+                data["last_sent_date"] = sent_date
+                data["updated_at"] = now
+                ref.set(data)
+            return
+        with self._local_conn() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM whatsapp_subscribers WHERE phone_hash = ?", (phone_hash,)
+            ).fetchone()
+            if row:
+                data = json.loads(row[0])
+                data["last_sent_date"] = sent_date
+                data["updated_at"] = now
+                conn.execute(
+                    "UPDATE whatsapp_subscribers SET payload_json = ?, updated_at = ? WHERE phone_hash = ?",
+                    (json.dumps(data, ensure_ascii=False), now, phone_hash),
+                )
+
+    # ------------------------------------------------------------------
+    # Admin-Only Analytics Overview (Bounded Reads)
+    # ------------------------------------------------------------------
+    def get_admin_overview(self, limit: int = 100) -> Dict[str, Any]:
+        today = date.today().isoformat()
+        users: List[Dict[str, Any]] = []
+        sessions: List[Dict[str, Any]] = []
+        feedback: List[Dict[str, Any]] = []
+        subscribers: List[Dict[str, Any]] = []
+
+        if self._firestore_client is not None:
+            for snap in self._firestore_client.collection("users").limit(limit).stream():
+                d = snap.to_dict()
+                if d:
+                    users.append(d)
+            for snap in self._firestore_client.collection("sessions").limit(limit).stream():
+                d = snap.to_dict()
+                if d:
+                    sessions.append(d)
+            for snap in self._firestore_client.collection("feedback").limit(limit).stream():
+                d = snap.to_dict()
+                if d:
+                    feedback.append(d)
+            for snap in self._firestore_client.collection("whatsapp_subscribers").limit(limit).stream():
+                d = snap.to_dict()
+                if d:
+                    subscribers.append(d)
+        else:
+            with self._local_conn() as conn:
+                for (raw,) in conn.execute("SELECT doc_json FROM users LIMIT ?", (limit,)).fetchall():
+                    users.append(json.loads(raw))
+                for (raw,) in conn.execute(
+                    "SELECT payload_json FROM sessions ORDER BY updated_at DESC LIMIT ?", (limit,)
+                ).fetchall():
+                    sessions.append(json.loads(raw))
+                for (raw,) in conn.execute(
+                    "SELECT payload_json FROM feedback ORDER BY created_at DESC LIMIT ?", (limit,)
+                ).fetchall():
+                    feedback.append(json.loads(raw))
+                for (raw,) in conn.execute(
+                    "SELECT payload_json FROM whatsapp_subscribers ORDER BY updated_at DESC LIMIT ?", (limit,)
+                ).fetchall():
+                    subscribers.append(json.loads(raw))
+
+        users.sort(key=lambda u: u.get("last_seen_at") or u.get("updated_at") or "", reverse=True)
+        sessions.sort(key=lambda s: s.get("last_ping_at") or s.get("started_at") or "", reverse=True)
+        feedback.sort(key=lambda f: f.get("created_at") or "", reverse=True)
+        subscribers.sort(key=lambda s: s.get("updated_at") or "", reverse=True)
+
+        active_today = sum(1 for u in users if u.get("last_active_date") == today)
+        durations = [int(s.get("duration_sec") or 0) for s in sessions if int(s.get("duration_sec") or 0) > 0]
+        avg_session_sec = round(sum(durations) / len(durations)) if durations else 0
+        ratings = [int(f["rating"]) for f in feedback if f.get("rating")]
+        avg_rating = round(sum(ratings) / len(ratings), 1) if ratings else None
+        active_subs = [s for s in subscribers if s.get("active")]
+
+        safe_users = [
+            {
+                "uid": u.get("uid", ""),
+                "first_name": u.get("first_name", "Friend"),
+                "email": u.get("email", ""),
+                "picture": u.get("picture", ""),
+                "language": (u.get("preferences") or {}).get("language", "en"),
+                "focus": (u.get("preferences") or {}).get("focus", "daily_verse"),
+                "streak_days": int(u.get("streak_days") or 1),
+                "login_count": int(u.get("login_count") or 1),
+                "last_login_at": u.get("last_login_at") or u.get("updated_at") or "",
+                "last_seen_at": u.get("last_seen_at") or u.get("updated_at") or "",
+                "last_session_duration_sec": int(u.get("last_session_duration_sec") or 0),
+                "total_active_sec": int(u.get("total_active_sec") or 0),
+                "bookmarks_count": len(u.get("bookmarks") or []),
+            }
+            for u in users
+        ]
+        safe_subs = [
+            {
+                "phone_masked": s.get("phone_masked") or self.mask_phone(s.get("phone", "")),
+                "language": s.get("language", "en"),
+                "focus": s.get("focus", "daily_verse"),
+                "active": bool(s.get("active")),
+                "subscribed_at": s.get("subscribed_at", ""),
+                "last_sent_date": s.get("last_sent_date", ""),
+            }
+            for s in subscribers
+        ]
+
+        return {
+            "summary": {
+                "total_users": len(users),
+                "active_today": active_today,
+                "total_sessions": len(sessions),
+                "avg_session_sec": avg_session_sec,
+                "active_whatsapp_subscribers": len(active_subs),
+                "total_feedback": len(feedback),
+                "avg_rating": avg_rating,
+            },
+            "users": safe_users[:50],
+            "sessions": sessions[:40],
+            "feedback": feedback[:40],
+            "whatsapp_subscribers": safe_subs[:50],
+        }
+

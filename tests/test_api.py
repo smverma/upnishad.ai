@@ -242,4 +242,104 @@ def test_indic_user_name_fair_quota_429_and_feedback(tmp_path):
     assert sug.json()["developer_email"] == "smverma@gmail.com"
 
 
+def test_admin_sessions_daily_card_and_whatsapp_flow(tmp_path):
+    _reset_isolated_store(tmp_path)
+    client = TestClient(app)
+    from app.auth import AuthUser, get_optional_user
+
+    # 1. Guest & non-admin users are strictly blocked from /api/admin/overview (403)
+    assert client.get("/api/admin/overview").status_code == 403
+
+    app.dependency_overrides[get_optional_user] = lambda: AuthUser(
+        uid="non_admin_1",
+        first_name="Aarav",
+        email="aarav@gmail.com",
+        email_verified=True,
+        auth_mode="firebase",
+    )
+    try:
+        me_non = client.get("/api/me")
+        assert me_non.status_code == 200
+        assert me_non.json()["user"]["is_admin"] is False
+        assert client.get("/api/admin/overview").status_code == 403
+
+        # Record session start & duration for Aarav
+        hb1 = client.post(
+            "/api/session/heartbeat",
+            json={"session_id": "sess_aarav_1", "duration_sec": 0, "language": "hi", "is_start": True},
+        )
+        assert hb1.status_code == 200 and hb1.json()["recorded"] is True
+        hb2 = client.post(
+            "/api/session/heartbeat",
+            json={"session_id": "sess_aarav_1", "duration_sec": 215, "language": "hi", "is_start": False},
+        )
+        assert hb2.status_code == 200 and hb2.json()["duration_sec"] == 215
+    finally:
+        app.dependency_overrides.pop(get_optional_user, None)
+
+    # 2. Unverified admin email is STILL rejected (403)
+    app.dependency_overrides[get_optional_user] = lambda: AuthUser(
+        uid="spoof_admin",
+        first_name="Spoof",
+        email="smverma@gmail.com",
+        email_verified=False,
+        auth_mode="firebase",
+    )
+    try:
+        assert client.get("/api/admin/overview").status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_optional_user, None)
+
+    # 3. Daily Shloka + rotating heritage art PNG endpoint
+    png_r = client.get("/api/daily-card.png?lang=hi&focus=mental_clarity")
+    assert png_r.status_code == 200
+    assert png_r.headers["content-type"].startswith("image/png")
+    assert png_r.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(png_r.content) > 20000
+
+    # 4. WhatsApp 6 AM subscribe -> admin dry-run preview -> 1-tap unsubscribe
+    sub_r = client.post(
+        "/api/whatsapp/subscribe",
+        json={"phone": "9876543210", "language": "mr", "focus": "mental_clarity"},
+    )
+    assert sub_r.status_code == 200
+    sub_body = sub_r.json()
+    assert sub_body["subscribed"] is True
+    assert sub_body["phone_masked"].startswith("+919")
+    unsub_url = sub_body["unsubscribe_url"]
+
+    # 5. Verified admin (smverma@gmail.com) sees full analytics & dry-run broadcast
+    app.dependency_overrides[get_optional_user] = lambda: AuthUser(
+        uid="real_admin_1",
+        first_name="Saurabh",
+        email="smverma@gmail.com",
+        email_verified=True,
+        auth_mode="firebase",
+    )
+    try:
+        me_admin = client.get("/api/me")
+        assert me_admin.json()["user"]["is_admin"] is True
+
+        ov = client.get("/api/admin/overview")
+        assert ov.status_code == 200
+        ov_data = ov.json()
+        assert ov_data["summary"]["total_users"] >= 2
+        assert ov_data["summary"]["avg_session_sec"] == 215
+        assert ov_data["summary"]["active_whatsapp_subscribers"] == 1
+
+        dry = client.post("/api/admin/trigger-daily-whatsapp?dry_run=true")
+        assert dry.status_code == 200
+        assert dry.json()["total_active_subscribers"] == 1
+        assert "/api/daily-card.png" in dry.json()["sample_previews"][0]["media_url"]
+    finally:
+        app.dependency_overrides.pop(get_optional_user, None)
+
+    # 6. 1-tap unsubscribe link deactivates subscription cleanly
+    un_r = client.get(unsub_url)
+    assert un_r.status_code == 200
+    assert "unsubscribed" in un_r.text.lower()
+    assert len(rag_engine._store_instance.list_active_whatsapp_subscribers()) == 0
+
+
+
 

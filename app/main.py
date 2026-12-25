@@ -14,13 +14,21 @@ except AttributeError:
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 load_dotenv()
 
-from app.auth import AuthUser, get_optional_user, verify_scheduler_oidc, verify_turnstile_token
+from app.auth import (
+    AuthUser,
+    get_optional_user,
+    is_admin_user,
+    require_admin_user,
+    verify_cron_auth,
+    verify_scheduler_oidc,
+    verify_turnstile_token,
+)
 from app.config import get_settings
 from app.i18n import (
     FOCUS_LABELS,
@@ -31,7 +39,8 @@ from app.i18n import (
     normalize_lang,
 )
 from app.rag.engine import ask_question, get_corpus, get_store, initialize_rag
-from app.whatsapp.handler import handle_whatsapp_message
+from app.services.card_renderer import render_daily_shloka_card
+from app.whatsapp.handler import handle_whatsapp_message, send_daily_whatsapp_broadcast
 from app.youtube.automation import generate_daily_story
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -126,6 +135,19 @@ class FeedbackRequest(BaseModel):
     language: Optional[str] = Field(default="en", max_length=8)
 
 
+class SessionHeartbeatRequest(BaseModel):
+    session_id: str = Field(..., min_length=4, max_length=64)
+    duration_sec: int = Field(default=0, ge=0, le=86400)
+    language: Optional[str] = Field(default="en", max_length=8)
+    is_start: bool = False
+
+
+class WhatsAppSubscribeRequest(BaseModel):
+    phone: str = Field(..., min_length=10, max_length=24)
+    language: Optional[str] = Field(default="en", max_length=8)
+    focus: Optional[str] = Field(default="daily_verse", max_length=32)
+
+
 # ------------------------------------------------------------------
 # Core API Endpoints
 # ------------------------------------------------------------------
@@ -212,6 +234,7 @@ async def get_me(
             "first_name": doc["first_name"],
             "email": doc.get("email", ""),
             "picture": user.picture or "",
+            "is_admin": is_admin_user(user, cfg),
             "streak_days": doc.get("streak_days", 1),
             "last_verse": doc.get("last_verse", ""),
             "active_track": doc.get("active_track", {}),
@@ -466,13 +489,150 @@ async def ask(
 
 
 # ------------------------------------------------------------------
-# Fixed & Secured Integrations (WhatsApp & Scheduled Daily Wisdom)
+# Session Telemetry & Strict Admin-Only Dashboard (smverma@gmail.com)
+# ------------------------------------------------------------------
+@app.post("/api/session/heartbeat")
+async def session_heartbeat(
+    body: SessionHeartbeatRequest,
+    user: Optional[AuthUser] = Depends(get_optional_user),
+):
+    """Records lightweight login & session duration telemetry for signed-in users."""
+    if user is None:
+        return {"recorded": False}
+    store = get_store()
+    sess = store.record_session_heartbeat(
+        uid=user.uid,
+        first_name=user.first_name,
+        email=user.email,
+        picture=user.picture,
+        session_id=body.session_id,
+        duration_sec=body.duration_sec,
+        language=body.language or "en",
+        is_start=body.is_start,
+    )
+    return {"recorded": True, "duration_sec": sess["duration_sec"]}
+
+
+@app.get("/api/admin/overview")
+async def admin_overview(user: Optional[AuthUser] = Depends(get_optional_user)):
+    """Strictly restricted to verified ADMIN_EMAIL (smverma@gmail.com)."""
+    cfg = get_settings()
+    require_admin_user(user, cfg)
+    store = get_store()
+    overview = store.get_admin_overview(limit=100)
+    overview["admin_email"] = cfg.admin_email
+    overview["twilio_configured"] = bool(cfg.twilio_account_sid and cfg.twilio_auth_token and cfg.twilio_from_number)
+    return overview
+
+
+@app.post("/api/admin/trigger-daily-whatsapp")
+async def admin_trigger_daily_whatsapp(
+    dry_run: bool = Query(default=True),
+    user: Optional[AuthUser] = Depends(get_optional_user),
+):
+    """Allows the verified admin to preview or send today's 6:00 AM WhatsApp Shloka broadcast."""
+    cfg = get_settings()
+    require_admin_user(user, cfg)
+    result = await asyncio.to_thread(send_daily_whatsapp_broadcast, base_url=cfg.public_base_url, dry_run=dry_run)
+    return result
+
+
+# ------------------------------------------------------------------
+# Daily Shloka Heritage PNG Card + WhatsApp Subscribe / Unsubscribe
+# ------------------------------------------------------------------
+@app.get("/api/daily-card.png")
+async def daily_shloka_card_png(
+    lang: str = Query(default="en"),
+    focus: str = Query(default="daily_verse"),
+    verse: Optional[str] = Query(default=None),
+):
+    """Renders today's Shloka over a rotating Gita/Upanishad heritage painting (1080x1080 PNG)."""
+    corpus = get_corpus()
+    lang_code = normalize_lang(lang)
+    v_obj = corpus.get_verse(verse) if verse else None
+    if v_obj is None:
+        v_obj = corpus.get_daily_verse(focus=focus)
+    localized = _localize_verse(v_obj, lang_code)
+    png_bytes = await asyncio.to_thread(render_daily_shloka_card, localized, lang=lang_code)
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.post("/api/whatsapp/subscribe")
+async def whatsapp_subscribe(
+    body: WhatsAppSubscribeRequest,
+    user: Optional[AuthUser] = Depends(get_optional_user),
+):
+    """Subscribes a user's WhatsApp number to the daily 6:00 AM IST Shloka + heritage card."""
+    cfg = get_settings()
+    store = get_store()
+    try:
+        sub = store.subscribe_whatsapp(
+            phone=body.phone,
+            language=body.language or "en",
+            focus=body.focus or "daily_verse",
+            uid=user.uid if user else "guest",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    lang_code = sub["language"]
+    focus_code = sub["focus"]
+    return {
+        "subscribed": True,
+        "phone_masked": sub["phone_masked"],
+        "language": lang_code,
+        "schedule": "06:00 AM IST daily",
+        "preview_card_url": f"/api/daily-card.png?lang={lang_code}&focus={focus_code}",
+        "unsubscribe_url": f"/api/whatsapp/unsubscribe?token={sub['unsubscribe_token']}",
+        "twilio_live": bool(cfg.twilio_account_sid and cfg.twilio_auth_token and cfg.twilio_from_number),
+    }
+
+
+@app.get("/api/whatsapp/unsubscribe", response_class=HTMLResponse)
+async def whatsapp_unsubscribe(token: str = Query(default="")):
+    """1-tap unsubscribe confirmation page linked at the bottom of every daily WhatsApp Shloka."""
+    ok = get_store().unsubscribe_whatsapp_by_token(token)
+    heading = "You've been unsubscribed" if ok else "Subscription already inactive"
+    desc = (
+        "You will no longer receive the 6:00 AM daily WhatsApp shloka from Upnishad.ai. "
+        "You are always welcome back anytime."
+        if ok
+        else "This unsubscribe link was already used or is no longer active."
+    )
+    html = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>{heading} — Upnishad.ai</title>
+<style>
+  body{{font-family:system-ui,sans-serif;background:#f8f5ef;color:#1f1a15;margin:0;padding:48px 18px;display:flex;justify-content:center;}}
+  .card{{max-width:460px;background:#fff;border:1px solid rgba(42,32,20,.1);border-radius:18px;padding:28px;text-align:center;box-shadow:0 4px 20px rgba(32,24,14,.06);}}
+  h1{{font-family:Georgia,serif;font-size:1.45rem;margin:0 0 10px;}}
+  p{{color:#5f554a;line-height:1.6;margin:0 0 20px;}}
+  a{{display:inline-block;background:#b85d19;color:#fffaf3;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:12px;}}
+</style></head>
+<body><div class="card"><h1>ॐ {heading}</h1><p>{desc}</p><a href="/">Return to Upnishad.ai</a></div></body></html>"""
+    return HTMLResponse(content=html, status_code=200)
+
+
+# ------------------------------------------------------------------
+# Fixed & Secured Integrations (WhatsApp Webhook & 6:00 AM IST Cron)
 # ------------------------------------------------------------------
 @app.post("/api/whatsapp")
 async def whatsapp_webhook(request: Request):
     form_data = await request.form()
     twiml_xml = await handle_whatsapp_message(request, form_data)
     return Response(content=twiml_xml, media_type="application/xml")
+
+
+@app.post("/api/cron/daily-whatsapp")
+async def cron_daily_whatsapp(request: Request):
+    """Scheduled daily 6:00 AM IST broadcast trigger (GitHub Actions X-Cron-Secret or Cloud Scheduler OIDC)."""
+    cfg = get_settings()
+    verify_cron_auth(request, settings=cfg)
+    return await asyncio.to_thread(send_daily_whatsapp_broadcast, base_url=cfg.public_base_url, dry_run=False)
 
 
 @app.post("/api/trigger-daily-story")

@@ -55,7 +55,14 @@ class Settings:
         default_factory=lambda: os.getenv("VALIDATE_TWILIO_SIGNATURE", "true").lower() in ("1", "true", "yes")
     )
 
-    # Developer Contact & Optional Suggestion Email Forwarding
+    # Developer Contact & Admin Analytics (strictly restricted to admin_email)
+    admin_email: str = field(default_factory=lambda: os.getenv("ADMIN_EMAIL", "smverma@gmail.com").strip().lower())
+    public_base_url: str = field(
+        default_factory=lambda: os.getenv(
+            "PUBLIC_BASE_URL", "https://upnishad-ai-492854326301.asia-south1.run.app"
+        ).rstrip("/")
+    )
+    cron_secret: str = field(default_factory=lambda: os.getenv("CRON_SECRET", ""))
     developer_email: str = field(default_factory=lambda: os.getenv("DEVELOPER_EMAIL", "smverma@gmail.com"))
     smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST", ""))
     smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT", "587")))

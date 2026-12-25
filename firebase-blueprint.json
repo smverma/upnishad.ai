@@ -41,6 +41,33 @@
         "created_at": { "type": "string", "maxLength": 64 }
       },
       "required": ["kind", "created_at"]
+    },
+    "UserSession": {
+      "title": "User Session",
+      "description": "Server-managed login session duration log for admin analytics (server-only access).",
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "duration_sec": { "type": "integer", "minimum": 0 },
+        "started_at": { "type": "string", "maxLength": 64 },
+        "last_ping_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["session_id", "uid", "started_at"]
+    },
+    "WhatsAppSubscriber": {
+      "title": "WhatsApp Daily Shloka Subscriber",
+      "description": "Server-managed 6:00 AM daily WhatsApp shloka subscription record (server-only access).",
+      "type": "object",
+      "properties": {
+        "phone_hash": { "type": "string", "maxLength": 64 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "language": { "type": "string", "enum": ["en", "hi", "mr", "gu"] },
+        "active": { "type": "boolean" },
+        "unsubscribe_token": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["phone_hash", "phone", "language", "active"]
     }
   },
   "firestore": {
@@ -54,7 +81,15 @@
     },
     "/feedback/{feedbackId}": {
       "schema": "FeedbackEntry",
-      "description": "Backend-only citation feedback and waitlist log"
+      "description": "Backend-only citation feedback, ratings, suggestions and waitlist log"
+    },
+    "/sessions/{sessionId}": {
+      "schema": "UserSession",
+      "description": "Backend-only user login & session duration telemetry"
+    },
+    "/whatsapp_subscribers/{phoneHash}": {
+      "schema": "WhatsAppSubscriber",
+      "description": "Backend-only daily 6:00 AM WhatsApp shloka subscriptions"
     }
   }
 }

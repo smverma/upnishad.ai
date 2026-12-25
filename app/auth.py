@@ -20,6 +20,7 @@ class AuthUser:
     first_name: str
     email: str = ""
     picture: str = ""
+    email_verified: bool = False
     is_authenticated: bool = True
     auth_mode: str = "firebase"
 
@@ -43,6 +44,7 @@ def _verify_firebase_jwt(token: str, project_id: str) -> Optional[AuthUser]:
             first_name=first_name,
             email=claims.get("email", ""),
             picture=claims.get("picture", ""),
+            email_verified=bool(claims.get("email_verified", False)),
             is_authenticated=True,
             auth_mode="firebase",
         )
@@ -144,3 +146,36 @@ def verify_turnstile_token(token: Optional[str], remote_ip: str = "", settings: 
     except Exception as exc:
         print(f"Turnstile verification error: {exc}")
         return False
+
+
+def is_admin_user(user: Optional[AuthUser], settings: Settings | None = None) -> bool:
+    """Strictly verifies that the caller is the single configured admin via verified Firebase Google login."""
+    if user is None:
+        return False
+    cfg = settings or get_settings()
+    if not cfg.admin_email:
+        return False
+    return (
+        user.auth_mode == "firebase"
+        and bool(user.email_verified)
+        and (user.email or "").strip().lower() == cfg.admin_email
+    )
+
+
+def require_admin_user(user: Optional[AuthUser], settings: Settings | None = None) -> AuthUser:
+    if not is_admin_user(user, settings=settings):
+        raise HTTPException(status_code=403, detail="Admin access restricted.")
+    assert user is not None
+    return user
+
+
+def verify_cron_auth(request: Request, settings: Settings | None = None) -> None:
+    """Authenticates scheduled jobs via X-Cron-Secret (GitHub Actions) or Cloud Scheduler OIDC."""
+    import hmac
+
+    cfg = settings or get_settings()
+    header_secret = (request.headers.get("x-cron-secret") or "").strip()
+    if cfg.cron_secret and header_secret and hmac.compare_digest(header_secret, cfg.cron_secret):
+        return
+    verify_scheduler_oidc(request, settings=cfg)
+
