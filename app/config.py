@@ -55,6 +55,13 @@ class Settings:
         default_factory=lambda: os.getenv("VALIDATE_TWILIO_SIGNATURE", "true").lower() in ("1", "true", "yes")
     )
 
+    # Developer Contact & Optional Suggestion Email Forwarding
+    developer_email: str = field(default_factory=lambda: os.getenv("DEVELOPER_EMAIL", "smverma@gmail.com"))
+    smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST", ""))
+    smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT", "587")))
+    smtp_user: str = field(default_factory=lambda: os.getenv("SMTP_USER", ""))
+    smtp_pass: str = field(default_factory=lambda: os.getenv("SMTP_PASS", ""))
+
     @property
     def firebase_web_config(self) -> dict:
         if not (self.firebase_web_api_key and self.firebase_project_id):

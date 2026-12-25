@@ -1,9 +1,10 @@
 /**
- * Upnishad.ai Frontend Controller (v2.2 — Calm, Uncluttered Sanctuary + Google Avatar)
- * - Clean single-column reading experience with slide-over Verse & Saved sheets
- * - Google Sign-In profile picture avatar in topbar menu & personal greeting (with initial fallback)
- * - Multilingual EN / HI / MR / GU UI with beginner-friendly progressive disclosure
- * - Safe HTML-escaped Markdown rendering (Zero XSS)
+ * Upnishad.ai Frontend Controller (v2.3)
+ * - Atmospheric 4-artwork rotating hero (idle-loaded WebP, 38s fade, focus auto-pause, reduced-motion safe)
+ * - Prominent Shloka of the Day + 1-line first-time intro + Google profile picture avatar
+ * - Interactive 7-step Guided Learning Path with path switcher & step preview
+ * - Developer Contact & 1-5 Star Rating section (Firestore persistence + 1-click mailto to smverma@gmail.com)
+ * - Slide-over Verse & Saved sheets + Safe HTML-escaped Markdown (Zero XSS)
  */
 (() => {
   const LS_PREFS_KEY = "upnishad_prefs_v2";
@@ -14,7 +15,12 @@
   const GOOGLE_G_SVG = `<svg class="google-g-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.44a5.51 5.51 0 0 1-2.39 3.61v3h3.86c2.26-2.08 3.58-5.15 3.58-8.85z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.86-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.28v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.28A7.22 7.22 0 0 1 4.9 12c0-.79.14-1.56.37-2.28V6.63H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.37l3.99-3.09z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.59 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.63l3.99 3.09C6.22 6.86 8.87 4.75 12 4.75z"/></svg>`;
 
   const state = {
-    config: { firebase: { enabled: false }, guest_daily_quota: 5, user_daily_quota: 20 },
+    config: {
+      firebase: { enabled: false },
+      guest_daily_quota: 5,
+      user_daily_quota: 20,
+      developer_email: "smverma@gmail.com",
+    },
     authenticated: false,
     authMode: "guest",
     idToken: null,
@@ -36,6 +42,8 @@
     starterChips: [],
     bookmarks: [],
     tracks: [],
+    selectedTrackId: null,
+    selectedStepDay: null,
     tracksProgress: {},
     quota: { used: 0, limit: 5 },
     history: [],
@@ -43,12 +51,15 @@
     isSending: false,
     hasUserAsked: false,
     menuOpen: false,
+    selectedRating: 0,
+    heroPaused: false,
+    heroSlideIndex: 0,
   };
 
   let draftPrefs = { ...state.prefs };
 
   // ------------------------------------------------------------------
-  // Helpers: Safe HTML Escaping & Safe Markdown Rendering (Zero XSS)
+  // Helpers: Safe HTML Escaping, Avatar & Markdown (Zero XSS)
   // ------------------------------------------------------------------
   function escapeHtml(str) {
     return String(str || "").replace(/[&<>"']/g, (ch) => ({
@@ -135,7 +146,7 @@
   function t(key, langOverride) {
     const code = langOverride || state.prefs.language || "en";
     const dict = (window.UPNISHAD_I18N && window.UPNISHAD_I18N[code]) || window.UPNISHAD_I18N.en;
-    return dict[key] || window.UPNISHAD_I18N.en[key] || key;
+    return dict[key] !== undefined ? dict[key] : window.UPNISHAD_I18N.en[key] || key;
   }
 
   function slugifyVerse(verseId) {
@@ -162,6 +173,64 @@
       ].join("|");
     }
     return headers;
+  }
+
+  // ------------------------------------------------------------------
+  // Rotating Hero Backdrop (4 Idle-Loaded WebP Scenes, 38s Fade)
+  // ------------------------------------------------------------------
+  function initHeroBackdropRotation() {
+    const heroBand = document.getElementById("hero-band");
+    const layers = Array.from(document.querySelectorAll(".hero-bg-layer"));
+    const pauseBtn = document.getElementById("hero-pause-btn");
+    if (!heroBand || layers.length < 2) return;
+
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) {
+      state.heroPaused = true;
+      if (pauseBtn) pauseBtn.textContent = "▶";
+    }
+
+    // Idle-load scenes 2..4 after initial paint so first load stays <40 KB
+    const loadDeferredScenes = () => {
+      layers.forEach((layer) => {
+        const src = layer.getAttribute("data-bg");
+        if (src && !layer.style.backgroundImage) {
+          const img = new Image();
+          img.onload = () => {
+            layer.style.backgroundImage = `url('${src}')`;
+          };
+          img.src = src;
+        }
+      });
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(loadDeferredScenes, { timeout: 2500 });
+    } else {
+      setTimeout(loadDeferredScenes, 1500);
+    }
+
+    const advanceSlide = () => {
+      if (state.heroPaused || document.hidden) return;
+      // Auto-pause while the user is focused inside the Ask input
+      const askCard = heroBand.querySelector(".ask-card");
+      if (askCard && askCard.contains(document.activeElement)) return;
+
+      const nextIdx = (state.heroSlideIndex + 1) % layers.length;
+      if (!layers[nextIdx].style.backgroundImage) return;
+      layers[state.heroSlideIndex].classList.remove("active");
+      layers[nextIdx].classList.add("active");
+      state.heroSlideIndex = nextIdx;
+    };
+
+    setInterval(advanceSlide, 38000);
+
+    if (pauseBtn) {
+      pauseBtn.addEventListener("click", () => {
+        state.heroPaused = !state.heroPaused;
+        pauseBtn.textContent = state.heroPaused ? "▶" : "❚❚";
+        pauseBtn.setAttribute("aria-label", state.heroPaused ? "Resume background rotation" : "Pause background rotation");
+      });
+    }
   }
 
   // ------------------------------------------------------------------
@@ -199,14 +268,15 @@
   }
 
   // ------------------------------------------------------------------
-  // Slide-Over Sheet & Modal Helpers
+  // Overlays & Sheets
   // ------------------------------------------------------------------
   function closeAllOverlays() {
-    document.getElementById("verse-sheet-backdrop").classList.add("hidden");
-    document.getElementById("saved-sheet-backdrop").classList.add("hidden");
-    document.getElementById("prefs-modal").classList.add("hidden");
-    document.getElementById("local-auth-modal").classList.add("hidden");
-    document.getElementById("waitlist-modal").classList.add("hidden");
+    ["verse-sheet-backdrop", "saved-sheet-backdrop", "prefs-modal", "local-auth-modal", "waitlist-modal"].forEach(
+      (id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add("hidden");
+      }
+    );
     state.menuOpen = false;
     const dd = document.getElementById("user-dropdown");
     if (dd) dd.classList.add("hidden");
@@ -325,7 +395,7 @@
   async function fetchConfig() {
     try {
       const res = await fetch("/api/config");
-      if (res.ok) state.config = await res.json();
+      if (res.ok) state.config = { ...state.config, ...(await res.json()) };
     } catch (_) {}
   }
 
@@ -381,6 +451,11 @@
         const serverPrefs = data.preferences || {};
         state.prefs = { ...state.prefs, ...serverPrefs };
         if (state.urlLangOverride) state.prefs.language = state.urlLangOverride;
+
+        const emailInput = document.getElementById("suggestion-email");
+        if (emailInput && !emailInput.value && data.user.email) {
+          emailInput.value = data.user.email;
+        }
 
         if (wasGuest && state.bookmarks.length > 0) {
           state.bookmarks = await migrateGuestBookmarks(data.user.bookmarks || []);
@@ -439,19 +514,31 @@
     renderBookmarks();
   }
 
-  async function sendFeedback(kind, verseId, email = "") {
+  async function sendFeedback(kind, verseId, email = "", extra = {}) {
     try {
       const res = await fetch("/api/feedback", {
         method: "POST",
         headers: authHeaders(),
-        body: JSON.stringify({ kind, verse_id: verseId || null, email: email || null, language: state.prefs.language }),
+        body: JSON.stringify({
+          kind,
+          verse_id: verseId || null,
+          email: email || null,
+          name: extra.name || null,
+          rating: extra.rating || null,
+          note: extra.note || null,
+          language: state.prefs.language,
+        }),
       });
       if (res.ok) {
-        showToast(kind === "waitlist" ? t("waitlistSuccess") : t("feedbackThanks"));
+        const data = await res.json();
+        if (kind === "waitlist") showToast(t("waitlistSuccess"));
+        else if (kind !== "suggestion") showToast(t("feedbackThanks"));
+        return data;
       }
     } catch (_) {
       showToast(t("saveFailed"));
     }
+    return null;
   }
 
   async function sendQuestion(text) {
@@ -461,10 +548,10 @@
     state.isSending = true;
     const sendBtn = document.getElementById("send-btn");
     const loading = document.getElementById("loading-bar");
-    const hist = document.getElementById("chat-history");
+    const convSec = document.getElementById("conversation-section");
     if (sendBtn) sendBtn.disabled = true;
+    convSec.classList.remove("hidden");
     loading.classList.remove("hidden");
-    hist.classList.remove("hidden");
     state.hasUserAsked = true;
 
     appendUserMessage(clean);
@@ -534,8 +621,14 @@
     });
     const input = document.getElementById("user-input");
     if (input) input.placeholder = t("inputPlaceholder");
+    const sugNote = document.getElementById("suggestion-note");
+    if (sugNote) sugNote.placeholder = t("suggestionPlaceholder");
+    const sugEmail = document.getElementById("suggestion-email");
+    if (sugEmail) sugEmail.placeholder = t("yourEmailOptional");
     const langSel = document.getElementById("lang-select");
     if (langSel) langSel.value = state.prefs.language;
+    const mailAfter = document.getElementById("mailto-after-submit");
+    if (mailAfter) mailAfter.textContent = t("sendCopyEmailBtn");
   }
 
   function renderAuthHeader() {
@@ -606,29 +699,34 @@
 
   function renderWelcome() {
     const h = document.getElementById("welcome-headline");
-    const sub = document.getElementById("welcome-subtext");
+    const oneLiner = document.getElementById("site-one-liner");
+    const personalSub = document.getElementById("welcome-subtext");
     const avWrap = document.getElementById("hero-user-avatar");
+
+    if (oneLiner) oneLiner.textContent = t("siteOneLiner");
 
     if (state.welcome) {
       h.textContent = state.welcome.headline;
-      sub.textContent = state.welcome.subtext;
     }
 
     if (state.authenticated && state.user) {
       avWrap.innerHTML = renderAvatarHtml(state.user.first_name || "Friend", true);
       avWrap.classList.remove("hidden");
+      if (state.welcome && state.welcome.subtext) {
+        personalSub.textContent = state.welcome.subtext;
+        personalSub.classList.remove("hidden");
+      }
     } else {
       avWrap.innerHTML = "";
       avWrap.classList.add("hidden");
+      personalSub.classList.add("hidden");
     }
   }
 
   function renderDailyCard() {
     if (!state.dailyVerse) return;
     const lbl = document.getElementById("daily-card-label");
-    lbl.textContent = state.authenticated
-      ? (state.welcome && state.welcome.focus_label) || t("dailyCardTitleAuth")
-      : t("dailyCardTitleGuest");
+    lbl.textContent = t("dailyCardTitleGuest");
 
     document.getElementById("daily-verse-ref").textContent = state.dailyVerse.ref_display || state.dailyVerse.id;
     document.getElementById("daily-meaning").textContent = state.dailyVerse.meaning;
@@ -636,28 +734,86 @@
     const sa = document.getElementById("daily-sanskrit");
     sa.textContent = state.prefs.show_devanagari ? state.dailyVerse.sanskrit : state.dailyVerse.iast;
 
-    const vLink = document.getElementById("daily-verse-link");
-    vLink.onclick = () => openVerseDrawer(state.dailyVerse.id, true, true);
+    document.getElementById("daily-verse-link").onclick = () => openVerseDrawer(state.dailyVerse.id, true, true);
+    document.getElementById("daily-share-btn").onclick = () => shareOrDownloadCard(state.dailyVerse);
+  }
+
+  function getActiveTrack() {
+    if (!state.tracks.length) return null;
+    if (state.selectedTrackId) {
+      const explicit = state.tracks.find((tr) => tr.id === state.selectedTrackId);
+      if (explicit) return explicit;
+    }
+    return state.tracks.find((tr) => tr.focus === state.prefs.focus) || state.tracks[0];
   }
 
   function renderTrackCard() {
-    if (!state.tracks.length) return;
+    const track = getActiveTrack();
+    if (!track) return;
     const lang = state.prefs.language;
-    const track = state.tracks.find((tr) => tr.focus === state.prefs.focus) || state.tracks[0];
     const completed = Array.isArray(state.tracksProgress[track.id]) ? state.tracksProgress[track.id] : [];
-    const nextDayNum = Math.min(7, (completed.length ? Math.max(...completed) : 0) + 1);
-    const dayObj = track.days[nextDayNum - 1] || track.days[0];
-    const pct = Math.round((completed.length / 7) * 100);
+    const completedSet = new Set(completed);
+
+    // Populate path switcher dropdown
+    const sel = document.getElementById("track-select");
+    if (sel) {
+      sel.innerHTML = state.tracks
+        .map(
+          (tr) =>
+            `<option value="${escapeHtml(tr.id)}" ${tr.id === track.id ? "selected" : ""}>${escapeHtml(
+              tr.title[lang] || tr.title.en
+            )}</option>`
+        )
+        .join("");
+    }
+
+    // Default selected step to the first incomplete step (or step 1)
+    let activeDayNum = state.selectedStepDay;
+    if (!activeDayNum || activeDayNum < 1 || activeDayNum > track.days.length) {
+      const firstIncomplete = track.days.find((d) => !completedSet.has(d.day));
+      activeDayNum = firstIncomplete ? firstIncomplete.day : 1;
+      state.selectedStepDay = activeDayNum;
+    }
+
+    const dayObj = track.days[activeDayNum - 1] || track.days[0];
+    const isCompleted = completedSet.has(dayObj.day);
 
     document.getElementById("track-title").textContent = track.title[lang] || track.title.en;
-    document.getElementById("track-pct").textContent = `${completed.length}/7`;
-    document.getElementById("track-next-topic").textContent =
-      `${t("dayWord")} ${dayObj.day}: ${dayObj.topic[lang] || dayObj.topic.en}`;
-    document.getElementById("track-progress-fill").style.width = `${pct}%`;
+    document.getElementById("track-pct").textContent = `${completed.length}/7 ${t("completedWord")}`;
 
-    const btn = document.getElementById("track-resume-btn");
-    btn.textContent = completed.length > 0 ? t("continueTrack") : t("resumeTrack");
-    btn.onclick = async () => {
+    // Render 7-step horizontal milestone stepper
+    const stepper = document.getElementById("path-stepper");
+    stepper.innerHTML = track.days
+      .map((d) => {
+        const done = completedSet.has(d.day);
+        const selCls = d.day === activeDayNum ? "selected" : "";
+        const doneCls = done ? "completed" : "";
+        const topic = d.topic[lang] || d.topic.en;
+        return `
+          <button type="button" class="step-node ${doneCls} ${selCls}" role="tab" aria-selected="${d.day === activeDayNum}" data-step-day="${d.day}">
+            <span class="step-circle">${done && d.day !== activeDayNum ? "✓" : d.day}</span>
+            <span class="step-caption">${escapeHtml(topic)}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    stepper.querySelectorAll("[data-step-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.selectedStepDay = Number(btn.getAttribute("data-step-day"));
+        renderTrackCard();
+      });
+    });
+
+    // Update Active Step Focus Card
+    document.getElementById("active-step-badge").textContent = `${t("stepLabel")} ${dayObj.day} ${t("ofSeven")}`;
+    document.getElementById("active-step-verse").textContent = dayObj.verse_id;
+    document.getElementById("track-next-topic").textContent = dayObj.topic[lang] || dayObj.topic.en;
+
+    const ctaBtn = document.getElementById("track-resume-btn");
+    const tpl = isCompleted ? t("reviewStepBtn") : completed.length > 0 ? t("continueStepBtn") : t("beginStepBtn");
+    ctaBtn.textContent = tpl.replace("{n}", String(dayObj.day));
+    ctaBtn.onclick = async () => {
       await openVerseDrawer(dayObj.verse_id, false, true);
       const updatedSet = new Set(completed);
       updatedSet.add(dayObj.day);
@@ -670,6 +826,9 @@
           body: JSON.stringify({ verse_id: dayObj.verse_id, track_id: track.id, day: dayObj.day }),
         }).catch(() => {});
       }
+      // Advance preview to next incomplete step for smooth momentum
+      const nextStep = track.days.find((d) => !updatedSet.has(d.day));
+      if (nextStep) state.selectedStepDay = nextStep.day;
       renderTrackCard();
     };
   }
@@ -698,6 +857,38 @@
     el.textContent = tpl
       .replace("{used}", String(state.quota.used || 0))
       .replace("{limit}", String(state.quota.limit || 5));
+  }
+
+  function buildDeveloperMailto() {
+    const devEmail = state.config.developer_email || "smverma@gmail.com";
+    const noteEl = document.getElementById("suggestion-note");
+    const note = noteEl ? noteEl.value.trim() : "";
+    const stars = state.selectedRating ? `${state.selectedRating}/5 stars` : "Feedback";
+    const subject = `Upnishad.ai Feedback (${stars})`;
+    const lines = [];
+    if (state.selectedRating) lines.push(`Rating: ${state.selectedRating}/5`);
+    if (note) lines.push(`\nSuggestion:\n${note}`);
+    else lines.push("\nSuggestion:\n");
+    return `mailto:${encodeURIComponent(devEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
+  }
+
+  function updateStarUI(hoverVal = 0) {
+    const activeVal = hoverVal || state.selectedRating;
+    document.querySelectorAll("#star-rating .star-btn").forEach((btn) => {
+      const v = Number(btn.dataset.star);
+      btn.classList.toggle("active", v <= activeVal);
+      btn.setAttribute("aria-checked", String(v === state.selectedRating));
+    });
+    const words = t("ratingWords");
+    const statusEl = document.getElementById("rating-status-text");
+    if (statusEl) {
+      statusEl.textContent = activeVal && Array.isArray(words) ? `${activeVal}/5 · ${words[activeVal] || ""}` : "";
+    }
+    const mailtoHref = buildDeveloperMailto();
+    const m1 = document.getElementById("mailto-suggestion-btn");
+    const m2 = document.getElementById("mailto-after-submit");
+    if (m1) m1.href = mailtoHref;
+    if (m2) m2.href = mailtoHref;
   }
 
   function appendUserMessage(text) {
@@ -878,7 +1069,7 @@
     });
   }
 
-  // Shareable Shloka Image Card (Warm Parchment Aesthetic)
+  // Shareable Shloka Image Card
   async function shareOrDownloadCard(v) {
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
@@ -1038,6 +1229,8 @@
   async function savePreferences() {
     state.urlLangOverride = null;
     state.prefs = { ...draftPrefs, onboarded: true };
+    state.selectedTrackId = null;
+    state.selectedStepDay = null;
     saveLocalState();
 
     if (state.authenticated) {
@@ -1078,6 +1271,7 @@
     renderStarterChips();
     renderQuota();
     renderBookmarks();
+    updateStarUI();
   }
 
   // ------------------------------------------------------------------
@@ -1085,6 +1279,7 @@
   // ------------------------------------------------------------------
   document.addEventListener("DOMContentLoaded", async () => {
     loadLocalState();
+    initHeroBackdropRotation();
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "deep" || params.get("mode") === "deep_dive") state.prefs.depth = "deep";
@@ -1107,6 +1302,15 @@
       await fetchMe();
       if (state.currentVerse) await openVerseDrawer(state.currentVerse.id, false, false);
     });
+
+    const trackSelect = document.getElementById("track-select");
+    if (trackSelect) {
+      trackSelect.addEventListener("change", (e) => {
+        state.selectedTrackId = e.target.value;
+        state.selectedStepDay = null;
+        renderTrackCard();
+      });
+    }
 
     const switchDepth = async (newDepth) => {
       state.prefs.depth = newDepth;
@@ -1131,6 +1335,51 @@
       input.value = "";
       sendQuestion(val);
     });
+
+    // Developer Contact: Interactive Star Rating & Suggestion Form
+    document.querySelectorAll("#star-rating .star-btn").forEach((btn) => {
+      btn.addEventListener("mouseenter", () => updateStarUI(Number(btn.dataset.star)));
+      btn.addEventListener("mouseleave", () => updateStarUI(0));
+      btn.addEventListener("click", () => {
+        state.selectedRating = Number(btn.dataset.star);
+        updateStarUI(0);
+      });
+    });
+
+    const sugNoteEl = document.getElementById("suggestion-note");
+    if (sugNoteEl) {
+      sugNoteEl.addEventListener("input", () => updateStarUI(0));
+    }
+
+    const contactForm = document.getElementById("contact-feedback-form");
+    if (contactForm) {
+      contactForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const note = (document.getElementById("suggestion-note").value || "").trim();
+        const email = (document.getElementById("suggestion-email").value || "").trim();
+        if (!state.selectedRating && !note) {
+          showToast(t("needRatingOrNote"));
+          return;
+        }
+        const submitBtn = document.getElementById("suggestion-submit-btn");
+        submitBtn.disabled = true;
+        const mailtoBeforeClear = buildDeveloperMailto();
+        const res = await sendFeedback("suggestion", "", email, {
+          rating: state.selectedRating || null,
+          note,
+          name: (state.user && state.user.first_name) || "",
+        });
+        submitBtn.disabled = false;
+        if (res && res.recorded) {
+          const banner = document.getElementById("suggestion-success-banner");
+          const afterLink = document.getElementById("mailto-after-submit");
+          if (afterLink) afterLink.href = mailtoBeforeClear;
+          if (banner) banner.classList.remove("hidden");
+          document.getElementById("suggestion-note").value = "";
+          showToast(t("suggestionSavedMsg"));
+        }
+      });
+    }
 
     document.getElementById("open-saved-btn").addEventListener("click", openSavedSheet);
     document.getElementById("close-verse-sheet").addEventListener("click", closeAllOverlays);
@@ -1200,6 +1449,13 @@
     });
 
     await Promise.all([fetchConfig(), fetchTracks()]);
+    const devPill = document.getElementById("dev-email-pill");
+    if (devPill && state.config.developer_email) {
+      devPill.href = `mailto:${encodeURIComponent(state.config.developer_email)}?subject=Upnishad.ai%20Feedback`;
+      const span = devPill.querySelector("span:last-child");
+      if (span) span.textContent = state.config.developer_email;
+    }
+
     const firebaseHandledMe = await initFirebaseIfConfigured();
     if (!firebaseHandledMe) {
       await fetchMe();

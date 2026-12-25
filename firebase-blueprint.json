@@ -35,7 +35,8 @@
       "description": "Server-managed citation feedback and optional Sadhaka Plus waitlist submissions (server-only access).",
       "type": "object",
       "properties": {
-        "kind": { "type": "string", "enum": ["helpful", "flag_citation", "waitlist"] },
+        "kind": { "type": "string", "enum": ["helpful", "flag_citation", "waitlist", "suggestion"] },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
         "uid": { "type": "string", "maxLength": 128 },
         "created_at": { "type": "string", "maxLength": 64 }
       },

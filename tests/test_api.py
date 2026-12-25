@@ -225,4 +225,21 @@ def test_indic_user_name_fair_quota_429_and_feedback(tmp_path):
     finally:
         app.dependency_overrides.pop(get_optional_user, None)
 
+    # 7. Developer contact star rating & suggestion submission
+    sug = client.post(
+        "/api/feedback",
+        json={
+            "kind": "suggestion",
+            "rating": 5,
+            "name": "Aarav",
+            "email": "aarav@example.com",
+            "note": "Love the calm layout and Shloka of the Day!",
+            "language": "en",
+        },
+    )
+    assert sug.status_code == 200
+    assert sug.json()["recorded"] is True
+    assert sug.json()["developer_email"] == "smverma@gmail.com"
+
+
 

@@ -117,10 +117,12 @@ class StudyProgressRequest(BaseModel):
 
 
 class FeedbackRequest(BaseModel):
-    kind: str = Field(..., pattern="^(helpful|flag_citation|waitlist)$")
+    kind: str = Field(..., pattern="^(helpful|flag_citation|waitlist|suggestion)$")
     verse_id: Optional[str] = Field(default=None, max_length=40)
+    name: Optional[str] = Field(default=None, max_length=80)
     email: Optional[str] = Field(default=None, max_length=120)
-    note: Optional[str] = Field(default=None, max_length=300)
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+    note: Optional[str] = Field(default=None, max_length=1000)
     language: Optional[str] = Field(default="en", max_length=8)
 
 
@@ -153,6 +155,7 @@ async def public_config():
         "focus_options": FOCUS_LABELS,
         "guest_daily_quota": cfg.guest_daily_quota,
         "user_daily_quota": cfg.user_daily_quota,
+        "developer_email": cfg.developer_email,
     }
 
 
@@ -292,24 +295,68 @@ async def record_study_progress(
     }
 
 
+def _send_suggestion_email_if_configured(cfg, payload: Dict[str, Any]) -> None:
+    """Optional background SMTP relay to developer_email when SMTP env vars are set."""
+    if not (cfg.smtp_host and cfg.smtp_user and cfg.smtp_pass and cfg.developer_email):
+        return
+    try:
+        from email.message import EmailMessage
+        import smtplib
+
+        msg = EmailMessage()
+        stars = f"{payload.get('rating')}/5 ★" if payload.get("rating") else "No rating"
+        msg["Subject"] = f"[Upnishad.ai Feedback] {stars} from {payload.get('name') or 'Visitor'}"
+        msg["From"] = cfg.smtp_user
+        msg["To"] = cfg.developer_email
+        if payload.get("email"):
+            msg["Reply-To"] = payload["email"]
+        body_lines = [
+            f"Rating: {stars}",
+            f"Name: {payload.get('name') or 'Anonymous'}",
+            f"Email: {payload.get('email') or 'Not provided'}",
+            f"Language: {payload.get('language') or 'en'}",
+            "",
+            "Suggestion / Feedback:",
+            payload.get("note") or "(No text provided)",
+        ]
+        msg.set_content("\n".join(body_lines))
+        with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=10) as server:
+            server.starttls()
+            server.login(cfg.smtp_user, cfg.smtp_pass)
+            server.send_message(msg)
+    except Exception as exc:
+        print(f"Optional SMTP suggestion email skipped/failed: {exc}")
+
+
 @app.post("/api/feedback")
 async def submit_feedback(
     body: FeedbackRequest,
+    background_tasks: BackgroundTasks,
     user: Optional[AuthUser] = Depends(get_optional_user),
 ):
-    """Quiet citation feedback (helpful / flag_citation) & Sadhaka Plus waitlist capture."""
+    """Citation feedback, star ratings, developer suggestions & waitlist capture."""
+    cfg = get_settings()
     store = get_store()
-    store.record_feedback(
-        {
-            "kind": body.kind,
-            "verse_id": body.verse_id,
-            "email": (body.email or (user.email if user else "") or "")[:120],
-            "note": (body.note or "")[:300],
-            "language": normalize_lang(body.language or "en"),
-            "uid": user.uid if user else "guest",
-        }
-    )
-    return {"recorded": True, "kind": body.kind}
+    entry = {
+        "kind": body.kind,
+        "verse_id": body.verse_id,
+        "name": (body.name or (user.first_name if user else "") or "")[:80],
+        "email": (body.email or (user.email if user else "") or "")[:120],
+        "rating": body.rating,
+        "note": (body.note or "")[:1000],
+        "language": normalize_lang(body.language or "en"),
+        "uid": user.uid if user else "guest",
+    }
+    store.record_feedback(entry)
+    smtp_ready = bool(cfg.smtp_host and cfg.smtp_user and cfg.smtp_pass and cfg.developer_email)
+    if body.kind == "suggestion" and smtp_ready:
+        background_tasks.add_task(_send_suggestion_email_if_configured, cfg, entry)
+    return {
+        "recorded": True,
+        "kind": body.kind,
+        "developer_email": cfg.developer_email,
+        "emailed": body.kind == "suggestion" and smtp_ready,
+    }
 
 
 @app.delete("/api/me")
