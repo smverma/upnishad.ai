@@ -621,32 +621,32 @@ a:hover {
   color: var(--accent);
 }
 
-.card-ref {
-  font-size: 0.78rem;
+.card-ref,
+.card-ref-attribution {
+  font-size: 0.79rem;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 500;
+  font-style: italic;
+}
+
+.daily-sanskrit-preview {
+  font-size: 0.96rem;
+  line-height: 1.72;
+  color: var(--ink);
+  font-weight: 500;
+  padding: 10px 13px;
+  background: rgba(184, 93, 25, 0.06);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  white-space: pre-line;
+  overflow-wrap: break-word;
 }
 
 .daily-meaning {
   font-family: var(--font-serif);
-  font-size: 1.02rem;
-  line-height: 1.56;
-  color: var(--ink);
-}
-
-.daily-sanskrit-preview {
-  font-size: 0.87rem;
-  line-height: 1.62;
+  font-size: 0.98rem;
+  line-height: 1.58;
   color: var(--ink-soft);
-  padding: 8px 12px;
-  background: rgba(184, 93, 25, 0.06);
-  border-left: 2.5px solid var(--accent);
-  border-radius: 0 8px 8px 0;
-  white-space: pre-line;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .shloka-actions {
@@ -655,6 +655,7 @@ a:hover {
   justify-content: space-between;
   gap: 12px;
   padding-top: 4px;
+  border-top: 1px solid rgba(42, 32, 20, 0.07);
 }
 
 .hero-pause-btn {
@@ -761,27 +762,48 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 0.82rem;
 }
 
 .cite-pill {
-  background: var(--accent-soft);
+  background: transparent;
   color: var(--accent);
-  border: 1px solid rgba(184, 93, 25, 0.22);
+  border: 1px solid rgba(184, 93, 25, 0.24);
   border-radius: 999px;
   padding: 2px 10px;
   font-family: inherit;
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .cite-pill:hover {
-  background: rgba(184, 93, 25, 0.18);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.cite-inline {
+  background: transparent;
+  border: none;
+  padding: 0 2px;
+  margin: 0 1px;
+  font-family: inherit;
+  font-size: 0.86em;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.cite-inline:hover {
+  text-decoration-style: solid;
 }
 
 .meta-pill {
@@ -2017,28 +2039,24 @@ a:hover {
 
   .hero-shloka-card {
     order: 2;
-    padding: 12px 14px;
-    gap: 6px;
+    padding: 13px 14px;
+    gap: 8px;
     border-radius: 14px;
+  }
+
+  .daily-sanskrit-preview {
+    font-size: 0.9rem;
+    line-height: 1.68;
+    padding: 8px 11px;
   }
 
   .daily-meaning {
     font-size: 0.89rem;
-    line-height: 1.44;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .daily-sanskrit-preview {
-    font-size: 0.8rem;
-    padding: 5px 9px;
-    -webkit-line-clamp: 1;
+    line-height: 1.5;
   }
 
   .shloka-actions {
-    padding-top: 2px;
+    padding-top: 6px;
   }
 
   .ask-card {

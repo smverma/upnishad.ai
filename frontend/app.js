@@ -101,6 +101,51 @@
     return `<span class="${fbCls}">${escapeHtml(initial)}</span>`;
   }
 
+  const FAMOUS_SHLOKA_NAMES = {
+    "SHLOKA 1": { en: "Asato Mā Sadgamaya", hi: "असतो मा सद्गमय", mr: "असतो मा सद्गमय", gu: "અસતો મા સદ્ગમય" },
+    "SHLOKA 2": { en: "Sarve Bhavantu Sukhinaḥ", hi: "सर्वे भवन्तु सुखिनः", mr: "सर्वे भवन्तु सुखिनः", gu: "સર્વે ભવન્તુ સુખિનઃ" },
+    "SHLOKA 3": { en: "Vasudhaiva Kuṭumbakam", hi: "वसुधैव कुटुम्बकम्", mr: "वसुधैव कुटुम्बकम्", gu: "વસુધૈવ કુટુમ્બકમ્" },
+    "SHLOKA 4": { en: "Satyameva Jayate", hi: "सत्यमेव जयते", mr: "सत्यमेव जयते", gu: "સત્યમેવ જયતે" },
+    "SHLOKA 5": { en: "Gāyatrī Mantra", hi: "गायत्री मंत्र", mr: "गायत्री मंत्र", gu: "ગાયત્રી મંત્ર" },
+    "SHLOKA 6": { en: "Saha Nāvavatu", hi: "सह नाववतु", mr: "सह नाववतु", gu: "સહ નાવવતુ" },
+    "SHLOKA 7": { en: "Vidyā Dadāti Vinayam", hi: "विद्या ददाति विनयम्", mr: "विद्या ददाति विनयम्", gu: "વિદ્યા દદાતિ વિનયમ્" },
+    "SHLOKA 8": { en: "Ahiṁsā Paramo Dharmaḥ", hi: "अहिंसा परमो धर्मः", mr: "अहिंसा परमो धर्मः", gu: "અહિંસા પરમો ધર્મઃ" },
+  };
+
+  function formatFriendlyRef(verseOrId, lang = state.prefs.language || "en") {
+    const id = (typeof verseOrId === "string" ? verseOrId : (verseOrId && verseOrId.id) || "").toUpperCase().trim();
+    const fallback = (typeof verseOrId === "object" && verseOrId && verseOrId.ref_display) || id;
+    if (FAMOUS_SHLOKA_NAMES[id]) {
+      return FAMOUS_SHLOKA_NAMES[id][lang] || FAMOUS_SHLOKA_NAMES[id].en;
+    }
+    let m = id.match(/^BG\s+(\d+)\.(\d+)$/);
+    if (m) {
+      if (lang === "hi") return `श्रीमद्भगवद्गीता ${m[1]}.${m[2]}`;
+      if (lang === "mr") return `श्रीमद्भगवद्गीता ${m[1]}.${m[2]}`;
+      if (lang === "gu") return `શ્રીમદ્ભગવદ્ગીતા ${m[1]}.${m[2]}`;
+      return `Bhagavad Gita ${m[1]}.${m[2]}`;
+    }
+    m = id.match(/^ISHA\s+(\d+)$/);
+    if (m) {
+      if (lang === "hi" || lang === "mr") return `ईश उपनिषद ${m[1]}`;
+      if (lang === "gu") return `ઈશ ઉપનિષદ ${m[1]}`;
+      return `Isha Upanishad ${m[1]}`;
+    }
+    m = id.match(/^MANDUKYA\s+(\d+)$/);
+    if (m) {
+      if (lang === "hi" || lang === "mr") return `माण्डूक्य उपनिषद ${m[1]}`;
+      if (lang === "gu") return `માંડૂક્ય ઉપનિષદ ${m[1]}`;
+      return `Mandukya Upanishad ${m[1]}`;
+    }
+    m = id.match(/^KATHA\s+(\d+\.\d+\.\d+)$/);
+    if (m) {
+      if (lang === "hi" || lang === "mr") return `कठ उपनिषद ${m[1]}`;
+      if (lang === "gu") return `કઠ ઉપનિષદ ${m[1]}`;
+      return `Katha Upanishad ${m[1]}`;
+    }
+    return fallback;
+  }
+
   function renderSafeMarkdown(rawText) {
     const escaped = escapeHtml(rawText);
     const lines = escaped.split(/\r?\n/);
@@ -119,8 +164,9 @@
         .replace(/\*(.+?)\*/g, "<em>$1</em>")
         .replace(/`([^`]+)`/g, "<code>$1</code>")
         .replace(/\[(BG\s+\d+\.\d+|SHLOKA\s+\d+|ISHA\s+\d+|MANDUKYA\s+\d+|KATHA\s+\d+\.\d+\.\d+)\]/gi, (m, cid) => {
-          const upper = cid.toUpperCase();
-          return `<button type="button" class="cite-pill" data-open-verse="${upper}">${upper}</button>`;
+          const upper = cid.toUpperCase().replace(/\s+/g, " ").trim();
+          const friendly = formatFriendlyRef(upper, state.prefs.language);
+          return `<button type="button" class="cite-inline" data-open-verse="${upper}" title="${escapeHtml(upper)}">(${escapeHtml(friendly)})</button>`;
         });
 
     for (const line of lines) {
@@ -917,6 +963,9 @@
     if (langSel) langSel.value = state.prefs.language;
     const mailAfter = document.getElementById("mailto-after-submit");
     if (mailAfter) mailAfter.textContent = t("sendCopyEmailBtn");
+    document.querySelectorAll('a[href^="verses/index.html"]').forEach((a) => {
+      a.setAttribute("href", `verses/index.html?lang=${encodeURIComponent(state.prefs.language)}`);
+    });
   }
 
   function renderAuthHeader() {
@@ -1031,7 +1080,8 @@
     const lbl = document.getElementById("daily-card-label");
     lbl.textContent = t("dailyCardTitleGuest");
 
-    document.getElementById("daily-verse-ref").textContent = state.dailyVerse.ref_display || state.dailyVerse.id;
+    const refEl = document.getElementById("daily-verse-ref");
+    refEl.textContent = `— ${formatFriendlyRef(state.dailyVerse, state.prefs.language)}`;
     document.getElementById("daily-meaning").textContent = state.dailyVerse.meaning;
 
     const sa = document.getElementById("daily-sanskrit");
@@ -1112,7 +1162,7 @@
 
     // Update Active Step Focus Card
     document.getElementById("active-step-badge").textContent = `${t("stepLabel")} ${dayObj.day} ${t("ofSeven")}`;
-    document.getElementById("active-step-verse").textContent = dayObj.verse_id;
+    document.getElementById("active-step-verse").textContent = formatFriendlyRef(dayObj.verse_id, lang);
     document.getElementById("track-next-topic").textContent = dayObj.topic[lang] || dayObj.topic.en;
 
     const ctaBtn = document.getElementById("track-resume-btn");
@@ -1236,19 +1286,20 @@
     const div = document.createElement("div");
     div.className = "msg msg-bot";
 
+    const lang = state.prefs.language || "en";
     const citations = data.citations || [];
     const primaryVid = citations.length ? citations[0].id : "";
-    let citeHeader = "";
-    if (citations.length > 0 || (data.meta && (data.meta.cached || (data.meta.source || "").startsWith("deterministic")))) {
+    let citeFooter = "";
+    if (citations.length > 0) {
       const pills = citations
-        .map((c) => `<button type="button" class="cite-pill" data-open-verse="${escapeHtml(c.id)}">${escapeHtml(c.id)}</button>`)
+        .map(
+          (c) =>
+            `<button type="button" class="cite-pill" data-open-verse="${escapeHtml(c.id)}">${escapeHtml(
+              formatFriendlyRef(c, lang)
+            )}</button>`
+        )
         .join("");
-      let badge = "";
-      if (data.meta && data.meta.cached) badge = `<span class="meta-pill">${escapeHtml(t("cachedBadge"))}</span>`;
-      else if (data.meta && (data.meta.source || "").startsWith("deterministic")) {
-        badge = `<span class="meta-pill">${escapeHtml(t("deterministicBadge"))}</span>`;
-      }
-      citeHeader = `<div class="msg-citations"><span class="muted-small">${escapeHtml(t("verifiedCitationsLabel"))}</span>${pills}${badge}</div>`;
+      citeFooter = `<div class="msg-citations"><span class="muted-small">${escapeHtml(t("verifiedCitationsLabel"))}</span>${pills}</div>`;
     }
 
     const answerHtml = renderSafeMarkdown(data.answer || "");
@@ -1266,7 +1317,7 @@
            </div>`
         : "";
 
-    div.innerHTML = `${citeHeader}${answerHtml}${appBox}${refBox}${fbBar}`;
+    div.innerHTML = `${answerHtml}${appBox}${refBox}${citeFooter}${fbBar}`;
     div.querySelectorAll("[data-open-verse]").forEach((btn) => {
       btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse"), true, true));
     });
@@ -1286,10 +1337,15 @@
     const v = state.currentVerse;
     if (!v) return;
 
-    titleEl.textContent = v.ref_display || v.id;
+    const lang = state.prefs.language || "en";
+    const friendlyTitle = formatFriendlyRef(v, lang);
+    titleEl.textContent = friendlyTitle;
     const isSaved = state.bookmarks.includes(v.id);
-    const verseUrl = `https://upnishad.ai/verses/${slugifyVerse(v.id)}.html`;
-    const waHref = `https://wa.me/?text=${encodeURIComponent(`${v.ref_display}\n\n${v.sanskrit}\n\n${v.meaning}\n\n${verseUrl}`)}`;
+    const origin = window.location.origin && window.location.origin.startsWith("http")
+      ? window.location.origin
+      : "https://upnishad-ai-492854326301.asia-south1.run.app";
+    const verseUrl = `${origin}/verses/${slugifyVerse(v.id)}.html?lang=${encodeURIComponent(lang)}`;
+    const waHref = `https://wa.me/?text=${encodeURIComponent(`${v.sanskrit}\n\n${v.meaning}\n— ${friendlyTitle}\n\n${verseUrl}`)}`;
 
     const glossHtml =
       v.gloss && v.gloss.length
@@ -1316,7 +1372,7 @@
                 .map(
                   (lk) =>
                     `<button type="button" class="list-row-btn" data-open-verse="${escapeHtml(lk.id)}">
-                      <span><strong>${escapeHtml(lk.id)}</strong> · ${escapeHtml(lk.ref_display)}</span>
+                      <span><strong>${escapeHtml(formatFriendlyRef(lk, lang))}</strong></span>
                       <span class="muted-small">→</span>
                     </button>`
                 )
@@ -1331,8 +1387,8 @@
         <button id="drawer-share-btn" class="ghost-btn" type="button">${escapeHtml(t("shareCard"))}</button>
         <a class="ghost-btn" href="${waHref}" target="_blank" rel="noopener">${escapeHtml(t("whatsappShare"))}</a>
       </div>
-      <div class="meaning-block">${escapeHtml(v.meaning)}</div>
       ${state.prefs.show_devanagari ? `<div class="sanskrit-block">${escapeHtml(v.sanskrit)}</div>` : ""}
+      <div class="meaning-block">${escapeHtml(v.meaning)}</div>
       <div class="iast-block">${escapeHtml(v.iast)}</div>
       ${glossHtml}
       ${crossHtml}
@@ -1360,11 +1416,12 @@
       list.innerHTML = `<p class="muted-small">${escapeHtml(t("noBookmarks"))}</p>`;
       return;
     }
+    const lang = state.prefs.language || "en";
     list.innerHTML = state.bookmarks
       .map(
         (bid) =>
           `<button type="button" class="list-row-btn" data-open-verse="${escapeHtml(bid)}">
-            <span class="mono">${escapeHtml(bid)}</span>
+            <span>${escapeHtml(formatFriendlyRef(bid, lang))}</span>
             <span class="muted-small">→</span>
           </button>`
       )
@@ -1374,62 +1431,91 @@
     });
   }
 
-  // Shareable Shloka Image Card
+  // Shareable Shloka Image Card (Clean image-only share — no extra duplicate text or broken URL!)
   async function shareOrDownloadCard(v) {
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
+    const lang = state.prefs.language || "en";
     const slug = slugifyVerse(v.id);
-    const verseUrl = `https://upnishad.ai/verses/${slug}.html`;
+    const friendlyRef = formatFriendlyRef(v, lang);
+    const brandLabel = t("brandName") || "GitaSaar";
     const canvas = document.createElement("canvas");
     canvas.width = 1080;
     canvas.height = 1080;
     const ctx = canvas.getContext("2d");
 
+    // Warm heritage gradient background
     const grad = ctx.createLinearGradient(0, 0, 1080, 1080);
-    grad.addColorStop(0, "#fbf8f2");
-    grad.addColorStop(1, "#f2e9db");
+    grad.addColorStop(0, "#fdf9f2");
+    grad.addColorStop(1, "#efe3cf");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1080, 1080);
 
-    ctx.strokeStyle = "#b85d19";
+    // Subtle double saffron-gold manuscript border
+    ctx.strokeStyle = "rgba(184, 93, 25, 0.85)";
     ctx.lineWidth = 3;
-    ctx.strokeRect(52, 52, 976, 976);
+    ctx.strokeRect(46, 46, 988, 988);
+    ctx.strokeStyle = "rgba(184, 93, 25, 0.25)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(60, 60, 960, 960);
 
+    // Brand header
     ctx.fillStyle = "#b85d19";
-    ctx.font = "600 28px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText("ॐ  GITASAAR", 96, 128);
+    ctx.font = "600 30px 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif";
+    ctx.fillText(`ॐ  ${brandLabel}`, 96, 130);
 
-    ctx.fillStyle = "#6f655a";
-    ctx.font = "600 32px Lora, Georgia, serif";
-    ctx.fillText(v.ref_display, 96, 198);
-
-    ctx.fillStyle = "#1f1a15";
-    ctx.font = "500 36px 'Noto Sans Devanagari', sans-serif";
-    let y = 286;
-    for (const line of wrapText(ctx, v.sanskrit, 888)) {
-      ctx.fillText(line, 96, y);
-      y += 56;
+    // Auto-fit Sanskrit shloka so ALL lines are completely visible
+    let saFont = 38;
+    let saLines = [];
+    while (saFont >= 24) {
+      ctx.font = `600 ${saFont}px 'Noto Sans Devanagari', sans-serif`;
+      saLines = wrapText(ctx, v.sanskrit, 860);
+      if (saLines.length * (saFont + 18) <= 320) break;
+      saFont -= 2;
     }
 
-    y += 30;
-    ctx.fillStyle = "#3c342b";
+    const saStartY = 205;
+    const saBlockHeight = saLines.length * (saFont + 18);
+    // Subtle left saffron bar beside Sanskrit
+    ctx.fillStyle = "#b85d19";
+    ctx.fillRect(96, saStartY - saFont + 4, 6, saBlockHeight + 8);
+
+    ctx.fillStyle = "#1f1a15";
+    ctx.font = `600 ${saFont}px 'Noto Sans Devanagari', sans-serif`;
+    let y = saStartY;
+    for (const line of saLines) {
+      ctx.fillText(line, 122, y);
+      y += saFont + 18;
+    }
+
+    // Divider accent
+    y += 22;
+    ctx.fillStyle = "rgba(184, 93, 25, 0.35)";
+    ctx.fillRect(96, y, 110, 3);
+    y += 48;
+
+    // Auto-fit localized meaning so complete text fits cleanly above footer
+    ctx.fillStyle = "#3a3128";
     let fontSize = 31;
     let lines = [];
-    while (fontSize >= 22) {
+    const maxMeaningY = 910;
+    while (fontSize >= 20) {
       ctx.font = `400 ${fontSize}px Lora, 'Noto Sans Devanagari', 'Noto Sans Gujarati', Georgia, serif`;
       lines = wrapText(ctx, v.meaning, 888);
-      if (y + lines.length * (fontSize + 15) <= 920) break;
+      if (y + lines.length * (fontSize + 14) <= maxMeaningY) break;
       fontSize -= 2;
     }
     for (const line of lines) {
+      if (y > maxMeaningY) break;
       ctx.fillText(line, 96, y);
-      y += fontSize + 15;
+      y += fontSize + 14;
     }
 
-    ctx.fillStyle = "#b85d19";
-    ctx.font = "500 24px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(`GitaSaar • ${v.id}`, 96, 982);
+    // Quiet scripture attribution at bottom
+    ctx.fillStyle = "#8a4612";
+    ctx.font = "600 25px Lora, 'Noto Sans Devanagari', 'Noto Sans Gujarati', Georgia, serif";
+    ctx.fillText(`— ${friendlyRef}`, 96, 980);
 
     const filename = `${slug}-gitasaar.png`;
     canvas.toBlob(async (blob) => {
@@ -1437,14 +1523,12 @@
         const file = new File([blob], filename, { type: "image/png" });
         if (navigator.canShare({ files: [file] })) {
           try {
-            await navigator.share({
-              files: [file],
-              title: v.ref_display,
-              text: `${v.ref_display} — ${v.meaning}`,
-              url: verseUrl,
-            });
+            // Share ONLY the image file — no duplicate text paragraph or URL cluttering WhatsApp!
+            await navigator.share({ files: [file] });
             return;
-          } catch (_) {}
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+          }
         }
       }
       const a = document.createElement("a");
