@@ -22,7 +22,7 @@ jobs:
           python scripts/build_corpus.py
           python scripts/generate_seo_pages.py --limit 120
       - name: Run test suite
-        run: pytest -v
+        run: python -m pytest -v
 
   deploy-cloud-run:
     needs: test-and-verify
