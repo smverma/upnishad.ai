@@ -1,40 +1,59 @@
 [
   {
-    "id": "isha_7day",
-    "focus": "dharma_purpose",
+    "id": "gita_essentials_7step",
+    "focus": "mental_clarity",
     "title": {
-      "en": "Isha Upanishad in 7 Days",
-      "hi": "7 दिनों में ईशोपनिषद",
-      "mr": "७ दिवसांत ईशोपनिषद",
-      "gu": "૭ દિવસમાં ઈશોપનિષદ"
+      "en": "Bhagavad Gita Essentials (7 Famous Shlokas)",
+      "hi": "भगवद्गीता के 7 प्रमुख श्लोक",
+      "mr": "भगवद्गीतेतील ७ प्रसिद्ध श्लोक",
+      "gu": "ભગવદ્ગીતાના ૭ પ્રખ્યાત શ્લોકો"
     },
     "days": [
-      { "day": 1, "verse_id": "ISHA 1", "topic": { "en": "Enjoy Through Non-Clinging", "hi": "अनासक्ति से उपभोग", "mr": "अनासक्तीने उपभोग", "gu": "અનાસક્તિથી આનંદ" } },
-      { "day": 2, "verse_id": "ISHA 2", "topic": { "en": "Acting Without Binding", "hi": "निष्काम कर्म का मार्ग", "mr": "बंधनाविना कर्म", "gu": "બંધન વગર કર્મ" } },
-      { "day": 3, "verse_id": "ISHA 5", "topic": { "en": "Near & Far: The Paradox of Awareness", "hi": "निकट और दूर: चेतना का विरोधाभास", "mr": "जवळ आणि दूर: चैतन्याचा विरोधाभास", "gu": "નજીક અને દૂર: ચેતનાનો વિરોધાભાસ" } },
-      { "day": 4, "verse_id": "ISHA 6", "topic": { "en": "Seeing Oneness Without Hatred", "hi": "सर्वत्र एकत्व और करुणा", "mr": "सर्वत्र एकत्व व द्वेषमुक्ती", "gu": "સર્વત્ર એકત્વ અને કરુણા" } },
-      { "day": 5, "verse_id": "ISHA 7", "topic": { "en": "Beyond Delusion & Sorrow", "hi": "मोह और शोक से मुक्ति", "mr": "मोह व शोकापलीकडे", "gu": "મોહ અને શોકથી મુક્તિ" } },
-      { "day": 6, "verse_id": "ISHA 11", "topic": { "en": "Balancing Action & Wisdom", "hi": "कर्म और ज्ञान का संतुलन", "mr": "कर्म आणि ज्ञानाचा समतोल", "gu": "કર્મ અને જ્ઞાનનું સંતુલન" } },
-      { "day": 7, "verse_id": "ISHA 15", "topic": { "en": "Unveiling the Golden Disc of Truth", "hi": "सत्य का आवरण हटाना", "mr": "सत्याचे सुवर्ण आवरण दूर करणे", "gu": "સત્યનું આવરણ હટાવવું" } }
+      { "day": 1, "verse_id": "BG 2.47", "topic": { "en": "Karmanye Vadhikaraste: Action Without Anxiety", "hi": "कर्मण्येवाधिकारस्ते: फल की चिंता बिना कर्म", "mr": "कर्मण्येवाधिकारस्ते: फळाची चिंता न करता कर्म", "gu": "કર્મણ્યેવાધિકારસ્તે: ફળની ચિંતા વગર કર્મ" } },
+      { "day": 2, "verse_id": "BG 2.14", "topic": { "en": "Enduring Life's Ups & Downs Calmly", "hi": "सुख-दुःख की ऋतुओं में समभाव", "mr": "सुख-दुःखाच्या ऋतूंमध्ये स्थिरता", "gu": "સુખ-દુઃખની ઋતુઓમાં સમભાવ" } },
+      { "day": 3, "verse_id": "BG 6.5", "topic": { "en": "Making Your Mind Your Best Friend", "hi": "मन को अपना सबसे अच्छा मित्र बनाएँ", "mr": "मनाला स्वतःचा सर्वोत्तम मित्र बनवा", "gu": "મનને તમારો શ્રેષ્ઠ મિત્ર બનાવો" } },
+      { "day": 4, "verse_id": "BG 2.22", "topic": { "en": "Vasamsi Jirnani: Perspective on Change", "hi": "वासांसि जीर्णानि: परिवर्तन को शांत भाव से समझें", "mr": "वासांसि जीर्णानि: बदलाकडे शांत दृष्टीने पहा", "gu": "વાસાંસિ જીર્ણાનિ: પરિવર્તનને શાંતિથી સમજો" } },
+      { "day": 5, "verse_id": "BG 4.7", "topic": { "en": "Yada Yada Hi Dharmasya: Moral Courage", "hi": "यदा यदा हि धर्मस्य: सत्य और धर्म का साहस", "mr": "यदा यदा हि धर्मस्य: सत्य आणि धर्माचे धैर्य", "gu": "યદા યદા હિ ધર્મસ્ય: સત્ય અને ધર્મની હિંમત" } },
+      { "day": 6, "verse_id": "BG 12.13", "topic": { "en": "Compassion, Forgiveness & Equanimity", "hi": "करुणा, मैत्री और समता का अभ्यास", "mr": "करुणा, मैत्री आणि समतेचा अभ्यास", "gu": "કરુણા, મૈત્રી અને સમતાનો અભ્યાસ" } },
+      { "day": 7, "verse_id": "BG 18.66", "topic": { "en": "Letting Go of Fear & Finding Peace", "hi": "भय और चिंता छोड़कर मन की शांति पाएँ", "mr": "भीती व चिंता सोडून मनःशांती मिळवा", "gu": "ભય અને ચિંતા છોડી મનની શાંતિ મેળવો" } }
     ]
   },
   {
-    "id": "mind_7day",
-    "focus": "mental_clarity",
+    "id": "famous_shlokas_7step",
+    "focus": "dharma_purpose",
     "title": {
-      "en": "Steadying the Restless Mind (7 Days)",
-      "hi": "चंचल मन को स्थिर करें (7 दिन)",
-      "mr": "चंचल मन स्थिर करा (७ दिवस)",
-      "gu": "ચંચળ મનને સ્થિર કરો (૭ દિવસ)"
+      "en": "7 Timeless Sanskrit Shlokas Everyone Loves",
+      "hi": "7 कालजयी और प्रसिद्ध संस्कृत श्लोक",
+      "mr": "७ सर्वपरिचित व कालजयी संस्कृत श्लोक",
+      "gu": "૭ સદાબહાર અને પ્રખ્યાત સંસ્કૃત શ્લોકો"
     },
     "days": [
-      { "day": 1, "verse_id": "BG 6.5", "topic": { "en": "Mind as Friend or Foe", "hi": "मन: मित्र या शत्रु", "mr": "मन: मित्र की शत्रू", "gu": "મન: મિત્ર કે શત્રુ" } },
-      { "day": 2, "verse_id": "BG 6.26", "topic": { "en": "Gently Guiding the Wandering Mind", "hi": "भटकते मन को वापस लाना", "mr": "भटकणाऱ्या मनाला परत आणणे", "gu": "ભટકતા મનને પાછું વાળવું" } },
-      { "day": 3, "verse_id": "KATHA 1.3.3", "topic": { "en": "The Chariot Metaphor", "hi": "कठोपनिषद का रथ रूपक", "mr": "कठोपनिषदाचे रथ रूपक", "gu": "કઠોપનિષદનું રથ રૂપક" } },
-      { "day": 4, "verse_id": "BG 2.14", "topic": { "en": "Enduring Seasons of Emotion", "hi": "सुख-दुःख की ऋतुएँ", "mr": "सुख-दुःखाचे ऋतू", "gu": "સુખ-દુઃખની ઋતુઓ" } },
-      { "day": 5, "verse_id": "KATHA 1.2.1", "topic": { "en": "Shreyas vs Preyas (Good vs Pleasant)", "hi": "श्रेय बनाम प्रेय", "mr": "श्रेय विरुद्ध प्रेय", "gu": "શ્રેય વિરુદ્ધ પ્રેય" } },
-      { "day": 6, "verse_id": "KATHA 2.3.10", "topic": { "en": "Stillness of Senses & Intellect", "hi": "इन्द्रियों और बुद्धि की स्थिरता", "mr": "इंद्रिये आणि बुद्धीची स्थिरता", "gu": "ઇન્દ્રિયો અને બુદ્ધિની સ્થિરતા" } },
-      { "day": 7, "verse_id": "MANDUKYA 7", "topic": { "en": "Resting in Witness Awareness (Turiya)", "hi": "साक्षी चेतना (तुरीय)", "mr": "साक्षी चैतन्य (तुरीय)", "gu": "સાક્ષી ચેતના (તુરીય)" } }
+      { "day": 1, "verse_id": "SHLOKA 1", "topic": { "en": "Asato Ma Sadgamaya (Truth & Light)", "hi": "असतो मा सद्गमय (सत्य और प्रकाश)", "mr": "असतो मा सद्गमय (सत्य व प्रकाश)", "gu": "અસતો મા સદ્ગમય (સત્ય અને પ્રકાશ)" } },
+      { "day": 2, "verse_id": "SHLOKA 2", "topic": { "en": "Sarve Bhavantu Sukhinah (Universal Blessing)", "hi": "सर्वे भवन्तु सुखिनः (सबके मंगल की प्रार्थना)", "mr": "सर्वे भवन्तु सुखिनः (सर्वांच्या कल्याणाची प्रार्थना)", "gu": "સર્વે ભવન્તુ સુખિનઃ (સૌના કલ્યાણની પ્રાર્થના)" } },
+      { "day": 3, "verse_id": "SHLOKA 3", "topic": { "en": "Vasudhaiva Kutumbakam (One World Family)", "hi": "वसुधैव कुटुम्बकम् (संपूर्ण विश्व एक परिवार)", "mr": "वसुधैव कुटुम्बकम् (संपूर्ण जग एक कुटुंब)", "gu": "વસુધૈવ કુટુમ્બકમ્ (સમગ્ર વિશ્વ એક પરિવાર)" } },
+      { "day": 4, "verse_id": "SHLOKA 4", "topic": { "en": "Satyameva Jayate (Truth Alone Triumphs)", "hi": "सत्यमेव जयते (सत्य की ही विजय होती है)", "mr": "सत्यमेव जयते (सत्याचाच विजय होतो)", "gu": "સત્યમેવ જયતે (સત્યનો જ વિજય થાય છે)" } },
+      { "day": 5, "verse_id": "SHLOKA 5", "topic": { "en": "Gayatri Mantra (Illuminated Intellect)", "hi": "गायत्री मंत्र (विवेक और सद्बुद्धि की प्रार्थना)", "mr": "गायत्री मंत्र (विवेक व सद्बुद्धीची प्रार्थना)", "gu": "ગાયત્રી મંત્ર (વિવેક અને સદ્બુદ્ધિની પ્રાર્થના)" } },
+      { "day": 6, "verse_id": "SHLOKA 6", "topic": { "en": "Sahana Vavatu (Harmony in Learning & Work)", "hi": "सह नाववतु (सहयोग और सद्भाव)", "mr": "सह नाववतु (सहकार्य व सलोखा)", "gu": "સહ નાવવતુ (સહકાર અને સદ્ભાવ)" } },
+      { "day": 7, "verse_id": "SHLOKA 7", "topic": { "en": "Vidya Dadati Vinayam (Knowledge & Humility)", "hi": "विद्या ददाति विनयम् (ज्ञान से विनम्रता)", "mr": "विद्या ददाति विनयम् (ज्ञानातून नम्रता)", "gu": "વિદ્યા દદાતિ વિનયમ્ (જ્ઞાનથી વિનમ્રતા)" } }
+    ]
+  },
+  {
+    "id": "calm_roots_7step",
+    "focus": "advaita_philosophy",
+    "title": {
+      "en": "Calm Mind: Gita & Upanishad Roots",
+      "hi": "शांत मन: गीता और उपनिषद का गहरा ज्ञान",
+      "mr": "शांत मन: गीता आणि उपनिषदांचे सखोल ज्ञान",
+      "gu": "શાંત મન: ગીતા અને ઉપનિષદનું ઊંડું જ્ઞાન"
+    },
+    "days": [
+      { "day": 1, "verse_id": "BG 6.26", "topic": { "en": "Gently Guiding a Wandering Mind", "hi": "भटकते मन को सहजता से वापस लाना", "mr": "भटकणाऱ्या मनाला प्रेमाने परत आणणे", "gu": "ભટકતા મનને સહજતાથી પાછું વાળવું" } },
+      { "day": 2, "verse_id": "BG 2.56", "topic": { "en": "Free From Clinging, Fear & Anger", "hi": "राग, भय और क्रोध से मुक्त स्थिरता", "mr": "आसक्ती, भीती व रागापासून मुक्ती", "gu": "રાગ, ભય અને ક્રોધથી મુક્ત સ્થિરતા" } },
+      { "day": 3, "verse_id": "BG 2.62", "topic": { "en": "How Attachment Turns Into Anger", "hi": "आसक्ति कैसे क्रोध में बदलती है", "mr": "आसक्तीचे रूपांतर रागात कसे होते", "gu": "આસક્તિ કેવી રીતે ક્રોધમાં ફેરવાય છે" } },
+      { "day": 4, "verse_id": "KATHA 1.3.3", "topic": { "en": "The Chariot Metaphor (Katha Upanishad)", "hi": "कठोपनिषद का प्रसिद्ध रथ रूपक", "mr": "कठोपनिषदातील प्रसिद्ध रथ रूपक", "gu": "કઠોપનિષદનું પ્રખ્યાત રથ રૂપક" } },
+      { "day": 5, "verse_id": "ISHA 1", "topic": { "en": "Enjoying Life Without Clinging (Isha 1)", "hi": "अनासक्ति से जीवन का आनंद (ईशोपनिषद 1)", "mr": "अनासक्तीने जीवनाचा आनंद (ईशोपनिषद १)", "gu": "અનાસક્તિથી જીવનનો આનંદ (ઈશોપનિષદ ૧)" } },
+      { "day": 6, "verse_id": "BG 2.20", "topic": { "en": "What Never Changes Within You", "hi": "अविनाशी और शाश्वत आत्मतत्व", "mr": "न बदलणारे शाश्वत आत्मतत्त्व", "gu": "અવિનાશી અને શાશ્વત આત્મતત્વ" } },
+      { "day": 7, "verse_id": "MANDUKYA 7", "topic": { "en": "Resting in Pure Witness Stillness", "hi": "साक्षी चेतना और गहन शांति (तुरीय)", "mr": "साक्षी चैतन्य व सखोल शांतता (तुरीय)", "gu": "સાક્ષી ચેતના અને ગાઢ શાંતિ (તુરીય)" } }
     ]
   }
 ]

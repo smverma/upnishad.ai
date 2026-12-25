@@ -21,10 +21,10 @@ from app.rag.engine import ask_question, get_corpus, get_store
 STOP_WORDS = {"stop", "unsubscribe", "cancel", "end", "quit", "बंद", "थांबवा", "બંધ"}
 
 MORNING_GREETINGS = {
-    "en": "Suprabhatam! Here is your 6:00 AM Shloka from Upnishad.ai",
-    "hi": "सुप्रभात! आज सुबह का पावन श्लोक — Upnishad.ai",
-    "mr": "शुभ सकाळ! आजचा पावन श्लोक — Upnishad.ai",
-    "gu": "સુપ્રભાત! આજનો પાવન શ્લોક — Upnishad.ai",
+    "en": "Suprabhatam! Here is your 6:00 AM Shloka from GitaSaar",
+    "hi": "सुप्रभात! आज सुबह का पावन श्लोक — गीतासार (GitaSaar)",
+    "mr": "शुभ सकाळ! आजचा पावन श्लोक — गीतासार (GitaSaar)",
+    "gu": "સુપ્રભાત! આજનો પાવન શ્લોક — ગીતાસાર (GitaSaar)",
 }
 
 VISIT_LABELS = {
@@ -98,13 +98,13 @@ async def handle_whatsapp_message(request: Request, form_data: Any) -> str:
         if from_phone:
             get_store().unsubscribe_whatsapp_by_phone(from_phone)
         return _build_twiml_xml(
-            "You have been unsubscribed from daily 6:00 AM Upnishad.ai shlokas. "
-            "You can re-subscribe anytime at upnishad.ai."
+            "You have been unsubscribed from daily 6:00 AM GitaSaar shlokas. "
+            "You can re-subscribe anytime on GitaSaar."
         )
 
     if not incoming_msg:
         return _build_twiml_xml(
-            "Namaste! Ask any question about the Bhagavad Gita or Upanishads (e.g., BG 2.47 or Isha 1)."
+            "Namaste! Ask any question about the Bhagavad Gita or famous Sanskrit shlokas (e.g., BG 2.47 or Asato Ma Sadgamaya)."
         )
 
     result = await asyncio.to_thread(ask_question, incoming_msg, mode="practical", language="en")

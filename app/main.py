@@ -77,8 +77,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Upnishad.ai — Citation-Verified Vedanta Study Companion",
-    version="2.1.0",
+    title="GitaSaar — Bhagavad Gita & Sacred Shlokas Study Companion",
+    version="2.2.0",
     lifespan=lifespan,
 )
 
@@ -328,7 +328,7 @@ def _send_suggestion_email_if_configured(cfg, payload: Dict[str, Any]) -> None:
 
         msg = EmailMessage()
         stars = f"{payload.get('rating')}/5 ★" if payload.get("rating") else "No rating"
-        msg["Subject"] = f"[Upnishad.ai Feedback] {stars} from {payload.get('name') or 'Visitor'}"
+        msg["Subject"] = f"[GitaSaar Feedback] {stars} from {payload.get('name') or 'Visitor'}"
         msg["From"] = cfg.smtp_user
         msg["To"] = cfg.developer_email
         if payload.get("email"):
@@ -598,14 +598,14 @@ async def whatsapp_unsubscribe(token: str = Query(default="")):
     ok = get_store().unsubscribe_whatsapp_by_token(token)
     heading = "You've been unsubscribed" if ok else "Subscription already inactive"
     desc = (
-        "You will no longer receive the 6:00 AM daily WhatsApp shloka from Upnishad.ai. "
+        "You will no longer receive the 6:00 AM daily WhatsApp shloka from GitaSaar. "
         "You are always welcome back anytime."
         if ok
         else "This unsubscribe link was already used or is no longer active."
     )
     html = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>{heading} — Upnishad.ai</title>
+<title>{heading} — GitaSaar</title>
 <style>
   body{{font-family:system-ui,sans-serif;background:#f8f5ef;color:#1f1a15;margin:0;padding:48px 18px;display:flex;justify-content:center;}}
   .card{{max-width:460px;background:#fff;border:1px solid rgba(42,32,20,.1);border-radius:18px;padding:28px;text-align:center;box-shadow:0 4px 20px rgba(32,24,14,.06);}}
@@ -613,7 +613,7 @@ async def whatsapp_unsubscribe(token: str = Query(default="")):
   p{{color:#5f554a;line-height:1.6;margin:0 0 20px;}}
   a{{display:inline-block;background:#b85d19;color:#fffaf3;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:12px;}}
 </style></head>
-<body><div class="card"><h1>ॐ {heading}</h1><p>{desc}</p><a href="/">Return to Upnishad.ai</a></div></body></html>"""
+<body><div class="card"><h1>ॐ {heading}</h1><p>{desc}</p><a href="/">Return to GitaSaar</a></div></body></html>"""
     return HTMLResponse(content=html, status_code=200)
 
 

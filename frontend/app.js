@@ -118,7 +118,7 @@
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
         .replace(/\*(.+?)\*/g, "<em>$1</em>")
         .replace(/`([^`]+)`/g, "<code>$1</code>")
-        .replace(/\[(BG\s+\d+\.\d+|ISHA\s+\d+|MANDUKYA\s+\d+|KATHA\s+\d+\.\d+\.\d+)\]/gi, (m, cid) => {
+        .replace(/\[(BG\s+\d+\.\d+|SHLOKA\s+\d+|ISHA\s+\d+|MANDUKYA\s+\d+|KATHA\s+\d+\.\d+\.\d+)\]/gi, (m, cid) => {
           const upper = cid.toUpperCase();
           return `<button type="button" class="cite-pill" data-open-verse="${upper}">${upper}</button>`;
         });
@@ -1169,7 +1169,7 @@
     const noteEl = document.getElementById("suggestion-note");
     const note = noteEl ? noteEl.value.trim() : "";
     const stars = state.selectedRating ? `${state.selectedRating}/5 stars` : "Feedback";
-    const subject = `Upnishad.ai Feedback (${stars})`;
+    const subject = `GitaSaar Feedback (${stars})`;
     const lines = [];
     if (state.selectedRating) lines.push(`Rating: ${state.selectedRating}/5`);
     if (note) lines.push(`\nSuggestion:\n${note}`);
@@ -1398,7 +1398,7 @@
 
     ctx.fillStyle = "#b85d19";
     ctx.font = "600 28px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText("ॐ  UPNISHAD.AI", 96, 128);
+    ctx.fillText("ॐ  GITASAAR", 96, 128);
 
     ctx.fillStyle = "#6f655a";
     ctx.font = "600 32px Lora, Georgia, serif";
@@ -1429,9 +1429,9 @@
 
     ctx.fillStyle = "#b85d19";
     ctx.font = "500 24px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(`upnishad.ai/verses/${slug}.html`, 96, 982);
+    ctx.fillText(`GitaSaar • ${v.id}`, 96, 982);
 
-    const filename = `${slug}-upnishad-ai.png`;
+    const filename = `${slug}-gitasaar.png`;
     canvas.toBlob(async (blob) => {
       if (blob && navigator.share && navigator.canShare) {
         const file = new File([blob], filename, { type: "image/png" });
@@ -1884,7 +1884,7 @@
     await Promise.all([fetchConfig(), fetchTracks()]);
     const devPill = document.getElementById("dev-email-pill");
     if (devPill && state.config.developer_email) {
-      devPill.href = `mailto:${encodeURIComponent(state.config.developer_email)}?subject=Upnishad.ai%20Feedback`;
+      devPill.href = `mailto:${encodeURIComponent(state.config.developer_email)}?subject=GitaSaar%20Feedback`;
       const span = devPill.querySelector("span:last-child");
       if (span) span.textContent = state.config.developer_email;
     }

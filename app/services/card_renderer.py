@@ -20,17 +20,17 @@ FONT_SERIF = ROOT_DIR / "app" / "assets" / "fonts" / "FreeSerif.ttf"
 FONT_BOLD = ROOT_DIR / "app" / "assets" / "fonts" / "FreeSansBold.ttf"
 
 KICKER_LABELS = {
-    "en": "UPNISHAD.AI  •  SHLOKA OF THE DAY",
-    "hi": "UPNISHAD.AI  •  आज का श्लोक",
-    "mr": "UPNISHAD.AI  •  आजचा श्लोक",
-    "gu": "UPNISHAD.AI  •  આજનો શ્લોક",
+    "en": "GITASAAR  •  SHLOKA OF THE DAY",
+    "hi": "गीतासार  •  आज का श्लोक",
+    "mr": "गीतासार  •  आजचा श्लोक",
+    "gu": "ગીતાસાર  •  આજનો શ્લોક",
 }
 
 FOOTER_LABELS = {
-    "en": "upnishad.ai  •  Tap message link to explore",
-    "hi": "upnishad.ai  •  विस्तार से पढ़ने के लिए लिंक खोलें",
-    "mr": "upnishad.ai  •  सविस्तर वाचण्यासाठी लिंक उघडा",
-    "gu": "upnishad.ai  •  વિગતવાર વાંચવા લિંક ખોલો",
+    "en": "GitaSaar  •  Bhagavad Gita & Sacred Shlokas",
+    "hi": "गीतासार  •  भगवद्गीता और पावन श्लोक",
+    "mr": "गीतासार  •  भगवद्गीता आणि पावन श्लोक",
+    "gu": "ગીતાસાર  •  ભગવદ્ગીતા અને પાવન શ્લોકો",
 }
 
 

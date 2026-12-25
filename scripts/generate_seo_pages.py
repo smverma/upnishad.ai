@@ -44,7 +44,7 @@ def word_truncate(text: str, max_len: int = 152) -> str:
 def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
     slug = slugify(v["id"])
     canonical_url = f"{SITE_URL}/verses/{slug}.html"
-    title = f"{v['ref_display']} ({v['id']}) — Sanskrit, Meaning & Study | Upnishad.ai"
+    title = f"{v['ref_display']} ({v['id']}) — Sanskrit, Meaning & Study | GitaSaar"
     desc = word_truncate(f"{v['ref_display']}: {v['en']}", 155)
     ask_q = quote(f"Explain {v['id']} in daily life")
     vid_q = quote(v["id"])
@@ -53,7 +53,7 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
     deep_url_mr = f"../index.html?verse={vid_q}&lang=mr"
     deep_url_gu = f"../index.html?verse={vid_q}&lang=gu"
 
-    wa_text = quote(f"{v['ref_display']}\n\n{v['sanskrit']}\n\n{v['en']}\n\nStudy more: {canonical_url}")
+    wa_text = quote(f"{v['ref_display']}\n\n{v['sanskrit']}\n\n{v['en']}\n\nStudy on GitaSaar: {canonical_url}")
     wa_url = f"https://wa.me/?text={wa_text}"
 
     json_ld = json.dumps(
@@ -65,14 +65,14 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
                 "description": desc,
                 "inLanguage": ["en", "sa", "hi", "mr", "gu"],
                 "mainEntityOfPage": canonical_url,
-                "publisher": {"@type": "Organization", "name": "Upnishad.ai", "url": SITE_URL},
+                "publisher": {"@type": "Organization", "name": "GitaSaar", "url": SITE_URL},
             },
             {
                 "@context": "https://schema.org",
                 "@type": "BreadcrumbList",
                 "itemListElement": [
-                    {"@type": "ListItem", "position": 1, "name": "Upnishad.ai", "item": SITE_URL},
-                    {"@type": "ListItem", "position": 2, "name": "Scripture Index", "item": f"{SITE_URL}/verses/index.html"},
+                    {"@type": "ListItem", "position": 1, "name": "GitaSaar", "item": SITE_URL},
+                    {"@type": "ListItem", "position": 2, "name": "Gita & Sacred Shlokas Index", "item": f"{SITE_URL}/verses/index.html"},
                     {"@type": "ListItem", "position": 3, "name": v["ref_display"], "item": canonical_url},
                 ],
             },
@@ -144,8 +144,8 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
 <body>
   <div class="wrap">
     <nav class="nav">
-      <a href="../index.html">← Upnishad.ai</a>
-      <a href="index.html">Browse all verses</a>
+      <a href="../index.html">← GitaSaar</a>
+      <a href="index.html">Browse all shlokas</a>
     </nav>
     <article class="card">
       <h1>{escape(v['ref_display'])}</h1>
@@ -154,7 +154,7 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
       <div class="iast">{escape(v['iast'])}</div>
       {''.join(reg_blocks)}
       <div class="actions">
-        <a class="cta" href="{deep_url_en}">Ask about this verse →</a>
+        <a class="cta" href="{deep_url_en}">Ask about this shloka →</a>
         <a class="cta-ghost" href="{wa_url}" target="_blank" rel="noopener">Share on WhatsApp</a>
       </div>
       <div class="lang-pills">
@@ -165,14 +165,20 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
       </div>
     </article>
     {cross_html}
-    <footer>Upnishad.ai — Educational study tool grounded in primary Sanskrit texts</footer>
+    <footer>GitaSaar — Bhagavad Gita, Famous Sanskrit Shlokas &amp; Upanishads Study Companion</footer>
   </div>
 </body>
 </html>
 """
 
 
-def generate(limit: int = 120) -> int:
+LANDMARK_GITA_IDS = [
+    "BG 2.47", "BG 2.14", "BG 6.5", "BG 2.22", "BG 4.7", "BG 4.8",
+    "BG 12.13", "BG 18.66", "BG 2.20", "BG 2.56", "BG 2.62", "BG 6.26",
+]
+
+
+def generate(limit: int = 128) -> int:
     corpus = ScriptureCorpus()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -185,34 +191,52 @@ def generate(limit: int = 120) -> int:
             """
             SELECT id, text_key, cross_links_json, gloss_json FROM verses
             ORDER BY
-              CASE text_key WHEN 'isha' THEN 1 WHEN 'mandukya' THEN 2 WHEN 'katha' THEN 3 ELSE 4 END,
+              CASE text_key WHEN 'shloka' THEN 1 WHEN 'gita' THEN 2 WHEN 'isha' THEN 3 WHEN 'katha' THEN 4 WHEN 'mandukya' THEN 5 ELSE 6 END,
               CASE WHEN cross_links_json != '[]' OR gloss_json != '[]' THEN 0 ELSE 1 END,
               chapter, verse
             """
         ).fetchall()
 
-    # Build prioritized ordered list guaranteeing ALL Upanishads + ALL cross-linked targets are included!
+    # Build prioritized ordered list guaranteeing Famous Shlokas, Landmark Gita,
+    # ALL Upanishads, and ALL cross-linked targets are included (zero 404 cross-links!)
     ordered_ids: list[str] = []
     seen: set[str] = set()
 
     def add_id(vid: str):
-        if vid not in seen:
+        if vid not in seen and corpus.get_verse(vid):
             seen.add(vid)
             ordered_ids.append(vid)
 
-    # First pass: all Upanishads + every cross-link target they reference
+    # 1. Famous universal Sanskrit shlokas right at top
     for r in all_rows:
-        if r["text_key"] != "gita":
+        if r["text_key"] == "shloka":
             add_id(r["id"])
             for target in json.loads(r["cross_links_json"] or "[]"):
-                if corpus.get_verse(target):
-                    add_id(target)
+                add_id(target)
 
-    # Second pass: enriched/landmark Gita verses, then remaining verses up to limit
+    # 2. Iconic Bhagavad Gita shlokas
+    for gid in LANDMARK_GITA_IDS:
+        add_id(gid)
+
+    # 3. Ensure all Upanishads and their cross-link targets are included
+    upanishad_ids: list[str] = []
     for r in all_rows:
-        if limit > 0 and len(ordered_ids) >= limit:
-            break
-        add_id(r["id"])
+        if r["text_key"] not in ("gita", "shloka"):
+            upanishad_ids.append(r["id"])
+            for target in json.loads(r["cross_links_json"] or "[]"):
+                add_id(target)
+
+    # 4. Fill remaining Gita quota before appending Upanishads so Gita & Famous Shlokas lead the index!
+    gita_target = max(0, limit - len(upanishad_ids)) if limit > 0 else 1000
+    for r in all_rows:
+        if r["text_key"] == "gita":
+            if limit > 0 and len(ordered_ids) >= gita_target:
+                break
+            add_id(r["id"])
+
+    # 5. Append Upanishad roots
+    for uid in upanishad_ids:
+        add_id(uid)
 
     rendered_set = set(ordered_ids)
     index_items = []
@@ -241,8 +265,8 @@ def generate(limit: int = 120) -> int:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Browse Verses — Upnishad.ai</title>
-  <meta name="description" content="Explore plain-language meanings and verified Sanskrit verses from the Bhagavad Gita and Isha, Katha, and Mandukya Upanishads." />
+  <title>Browse Bhagavad Gita &amp; Famous Shlokas — GitaSaar</title>
+  <meta name="description" content="Explore plain-language meanings and verified Sanskrit shlokas from the Bhagavad Gita, iconic universal mantras, and Principal Upanishads." />
   <link rel="canonical" href="{SITE_URL}/verses/index.html" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -271,15 +295,16 @@ def generate(limit: int = 120) -> int:
 </head>
 <body>
   <div class="wrap">
-    <div><a href="../index.html">← Back to Upnishad.ai</a></div>
+    <div><a href="../index.html">← Back to GitaSaar</a></div>
     <div>
-      <h1>Browse Verses</h1>
-      <p class="sub">Read plain-language meanings and original Sanskrit from the Bhagavad Gita &amp; Upanishads.</p>
+      <h1>Bhagavad Gita &amp; Famous Shlokas</h1>
+      <p class="sub">Read plain-language meanings and original Sanskrit from the Bhagavad Gita, iconic sacred shlokas &amp; Upanishads.</p>
     </div>
     <div class="controls">
-      <input id="v-search" class="search" type="search" placeholder="Search by topic or keyword (e.g., mind, peace, duty, fear)..." />
+      <input id="v-search" class="search" type="search" placeholder="Search by shloka or topic (e.g., karma, peace, Asato Ma, Gayatri, BG 2.47)..." />
       <div class="pills" role="group" aria-label="Filter by text">
         <button class="pill active" data-filter="all" type="button">All ({len(index_items)})</button>
+        <button class="pill" data-filter="shloka" type="button">Famous Shlokas</button>
         <button class="pill" data-filter="gita" type="button">Bhagavad Gita</button>
         <button class="pill" data-filter="isha" type="button">Isha Upanishad</button>
         <button class="pill" data-filter="katha" type="button">Katha Upanishad</button>

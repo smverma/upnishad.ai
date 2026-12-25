@@ -83,16 +83,27 @@ SYNONYM_MAP: Dict[str, List[str]] = {
     "om": ["om", "aum", "mandukya", "turiya", "silence"],
     "aum": ["om", "aum", "mandukya", "turiya", "silence"],
     "renunciation": ["renunciation", "tyaktena", "non-attachment", "detachment", "isha"],
-    "compassion": ["compassion", "oneness", "equality", "friendliness", "isha"],
-    "guru": ["guru", "teacher", "inquiry", "humility", "self-knowledge"],
+    "compassion": ["compassion", "oneness", "equality", "friendliness", "isha", "sarve", "vasudhaiva"],
+    "guru": ["guru", "teacher", "inquiry", "humility", "self-knowledge", "vidya"],
+    "asato": ["asato", "sadgamaya", "truth", "light", "prayer"],
+    "sarve": ["sarve", "bhavantu", "sukhinah", "peace", "blessing", "health"],
+    "vasudhaiva": ["vasudhaiva", "kutumbakam", "family", "unity", "compassion"],
+    "satyameva": ["satyameva", "jayate", "truth", "integrity", "dharma"],
+    "gayatri": ["gayatri", "mantra", "intellect", "wisdom", "light"],
+    "sahana": ["sahana", "vavatu", "shanti", "teamwork", "harmony"],
+    "vidya": ["vidya", "vinayam", "humility", "learning", "education"],
+    "ahimsa": ["ahimsa", "dharma", "mahabharata", "non-harming", "courage"],
+    "karmanye": ["karma", "action", "results", "duty", "bg 2.47"],
+    "yada": ["dharma", "renewal", "courage", "bg 4.7"],
+    "vasamsi": ["change", "garments", "soul", "bg 2.22"],
 }
 
-# Curated verse pools for focus-based daily shlokas (deterministic by date + focus)
+# Gita-first & Iconic Shlokas daily pools (80% Bhagavad Gita + Famous Shlokas, 20% Upanishad gems)
 FOCUS_DAILY_POOLS: Dict[str, List[str]] = {
-    "mental_clarity": ["BG 6.26", "KATHA 1.3.3", "BG 2.14", "BG 6.5", "KATHA 1.2.12", "BG 2.56", "KATHA 2.3.10"],
-    "dharma_purpose": ["BG 2.47", "ISHA 2", "BG 2.50", "KATHA 1.2.1", "BG 3.35", "ISHA 11", "KATHA 1.3.14"],
-    "advaita_philosophy": ["MANDUKYA 2", "ISHA 1", "MANDUKYA 7", "KATHA 1.2.18", "ISHA 6", "ISHA 15", "KATHA 2.2.15"],
-    "daily_verse": ["ISHA 1", "BG 2.47", "KATHA 1.3.3", "MANDUKYA 2", "BG 6.26", "ISHA 7", "BG 12.13"],
+    "mental_clarity": ["BG 2.47", "BG 6.5", "BG 6.26", "BG 2.14", "BG 2.56", "SHLOKA 1", "BG 12.13"],
+    "dharma_purpose": ["BG 2.47", "BG 4.7", "BG 2.50", "BG 3.19", "BG 3.35", "SHLOKA 4", "SHLOKA 7"],
+    "advaita_philosophy": ["BG 2.20", "BG 2.22", "BG 18.66", "ISHA 1", "MANDUKYA 2", "KATHA 1.3.3", "SHLOKA 1"],
+    "daily_verse": ["BG 2.47", "SHLOKA 2", "BG 4.7", "BG 6.5", "BG 2.22", "SHLOKA 1", "BG 18.66"],
 }
 
 
@@ -189,7 +200,7 @@ class ScriptureCorpus:
         # Direct ID match
         if re.match(r"^BG\s+\d+\.\d+$", s):
             return re.sub(r"\s+", " ", s)
-        if re.match(r"^(ISHA|MANDUKYA)\s+\d+$", s):
+        if re.match(r"^(ISHA|MANDUKYA|SHLOKA)\s+\d+$", s):
             return re.sub(r"\s+", " ", s)
         if re.match(r"^KATHA\s+\d+\.\d+\.\d+$", s):
             return re.sub(r"\s+", " ", s)
@@ -202,10 +213,11 @@ class ScriptureCorpus:
         if m:
             return f"BG {int(m.group(1))}.{int(m.group(2))}"
 
-        # Isha / Mandukya variants: "isha upanishad 1", "mandukya mantra 7"
-        m = re.search(r"(ISHA|ISAVASYA|ISHAVASYA|MANDUKYA)\s*(?:UPANISHAD)?\s*(?:MANTRA|VERSE|SHLOKA)?\s*(\d+)", s)
+        # Isha / Mandukya / Famous Shloka variants
+        m = re.search(r"(ISHA|ISAVASYA|ISHAVASYA|MANDUKYA|SHLOKA)\s*(?:UPANISHAD)?\s*(?:MANTRA|VERSE|SHLOKA)?\s*(\d+)", s)
         if m:
-            key = "ISHA" if m.group(1).startswith("IS") else "MANDUKYA"
+            raw_k = m.group(1)
+            key = "ISHA" if raw_k.startswith("IS") else ("MANDUKYA" if raw_k == "MANDUKYA" else "SHLOKA")
             return f"{key} {int(m.group(2))}"
 
         # Katha variants: "katha 1.2.18", "katha upanishad 1.3.3"
@@ -219,7 +231,7 @@ class ScriptureCorpus:
         patterns = [
             r"(?:bhagavad\s+)?(?:gita|geeta|bg)\s*(?:ch(?:apter)?\.?\s*)?\d+\s*[.,:\s]\s*(?:v(?:erse)?\.?\s*)?\d+",
             r"chapter\s*\d+\s*,?\s*verse\s*\d+",
-            r"(?:isha|isavasya|ishavasya|mandukya)\s*(?:upanishad)?\s*(?:mantra|verse|shloka)?\s*\d+",
+            r"(?:isha|isavasya|ishavasya|mandukya|shloka)\s*(?:upanishad)?\s*(?:mantra|verse|shloka)?\s*\d+",
             r"katha\s*(?:upanishad)?\s*\d+\s*[.:]\s*\d+\s*[.:]\s*\d+",
         ]
         found_ids: List[str] = []
@@ -306,9 +318,9 @@ class ScriptureCorpus:
         where_clause = ""
         params: List[Any] = [fts_query]
         if effective_filter == "gita":
-            where_clause = "AND v.text_key = 'gita'"
+            where_clause = "AND v.text_key IN ('gita', 'shloka')"
         elif effective_filter == "upanishads":
-            where_clause = "AND v.text_key != 'gita'"
+            where_clause = "AND v.text_key NOT IN ('gita', 'shloka')"
 
         sql = f"""
             SELECT v.*, bm25(verses_fts, 2.0, 2.0, 1.5, 1.2, 1.0, 1.0, 1.0, 3.0) AS rank_score
@@ -324,7 +336,7 @@ class ScriptureCorpus:
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
 
-        # Ensure balanced Gita + Upanishad diversity when corpus_filter == "both"
+        # Lead with Bhagavad Gita + Famous Shlokas while preserving Upanishad depth
         gita_hits = []
         upanishad_hits = []
         for row in rows:
@@ -333,23 +345,22 @@ class ScriptureCorpus:
             item = _row_to_dict(row)
             item["match_type"] = "fts5_bm25"
             item["score"] = round(-float(row["rank_score"]), 3)
-            if item["text_key"] == "gita":
+            if item["text_key"] in ("gita", "shloka"):
                 gita_hits.append(item)
             else:
                 upanishad_hits.append(item)
 
         if effective_filter == "both" and gita_hits and upanishad_hits:
-            # Interleave top Upanishad + top Gita hits for genuine Prasthanatrayi breadth
             combined: List[Dict[str, Any]] = []
             max_len = max(len(gita_hits), len(upanishad_hits))
             for i in range(max_len):
-                if i < len(upanishad_hits):
-                    combined.append(upanishad_hits[i])
                 if i < len(gita_hits):
                     combined.append(gita_hits[i])
+                if i < len(upanishad_hits):
+                    combined.append(upanishad_hits[i])
             candidates = combined
         else:
-            candidates = upanishad_hits + gita_hits
+            candidates = gita_hits + upanishad_hits
 
         for item in candidates:
             if len(results) >= top_k:

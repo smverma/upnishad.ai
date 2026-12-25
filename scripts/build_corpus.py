@@ -23,11 +23,12 @@ from typing import Dict, List, Set
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app.rag.famous_shlokas_data import FAMOUS_SHLOKAS
 from app.rag.upanishads_data import UPANISHAD_VERSES
 
 CSV_PATH = ROOT / "app" / "data" / "bhagavad_gita.csv"
 DB_PATH = ROOT / "app" / "data" / "scriptures.db"
-CORPUS_VERSION = "v2.0"
+CORPUS_VERSION = "v2.1"
 
 # Curated themes & Padaccheda glosses for landmark Bhagavad Gita verses
 GITA_ENRICHMENTS: Dict[str, Dict] = {
@@ -297,8 +298,8 @@ def build_database() -> None:
             )
             inserted += 1
 
-    # 2. Load Upanishads (Isha, Mandukya, Katha)
-    for uv in UPANISHAD_VERSES:
+    # 2. Load Upanishads (Isha, Mandukya, Katha) + Famous Universal Sanskrit Shlokas
+    for uv in list(UPANISHAD_VERSES) + list(FAMOUS_SHLOKAS):
         vid = uv["id"]
         links = sorted(set(uv.get("cross_links", [])) | reverse_links.get(vid, set()))
         cur.execute(

@@ -48,3 +48,15 @@ def test_daily_verse_is_deterministic_by_date_and_focus():
     v2 = corpus.get_daily_verse(focus="mental_clarity", target_date=d)
     assert v1["id"] == v2["id"]
     assert v1["sanskrit"].strip() != ""
+
+
+def test_famous_shlokas_searchable_and_present():
+    corpus = ScriptureCorpus()
+    assert corpus.normalize_verse_id("Shloka 1") == "SHLOKA 1"
+    s1 = corpus.get_verse("SHLOKA 1")
+    s2 = corpus.get_verse("SHLOKA 2")
+    assert s1 is not None and "असतो मा सद्गमय" in s1["sanskrit"]
+    assert s2 is not None and "सर्वे भवन्तु सुखिनः" in s2["sanskrit"]
+    hits = corpus.search("Asato Ma Sadgamaya", top_k=3)
+    assert any(h["id"] == "SHLOKA 1" for h in hits)
+
