@@ -1,23 +1,23 @@
 /**
- * Upnishad.ai Frontend Controller (v2.0)
- * - Multilingual UI & AI routing: EN / HI / MR / GU
- * - Progressive Google Sign-In (Firebase Auth when configured, seamless Local Profile fallback otherwise)
- * - 0-token Contextual Welcome & Daily Shloka + 7-Day Study Tracks
- * - Glass-Box Citation Drawer + Client-Side Canvas Shareable Shloka Card
+ * Upnishad.ai Frontend Controller (v2.1 — Post PO/Sales/Marketing Iteration)
+ * - Multilingual EN / HI / MR / GU UI, AI routing, and non-Latin-safe auth headers
+ * - Progressive Google Sign-In with guest bookmark migration (zero data loss)
+ * - Fair-use 429 upgrade card, quiet 👍/⚑ citation feedback & Sadhaka Plus waitlist
+ * - Track-scoped 7-day progress (0% baseline), mobile drawer scroll, Web Share + WhatsApp cards
  * - Safe HTML-escaped Markdown rendering (Zero XSS)
  */
 (() => {
   const LS_PREFS_KEY = "upnishad_prefs_v2";
   const LS_BOOKMARKS_KEY = "upnishad_bookmarks_v2";
   const LS_LOCAL_USER_KEY = "upnishad_local_user_v2";
-  const LS_TRACK_KEY = "upnishad_track_v2";
+  const LS_TRACKS_PROGRESS_KEY = "upnishad_tracks_progress_v2";
 
   const state = {
     config: { firebase: { enabled: false }, guest_daily_quota: 5, user_daily_quota: 20 },
     authenticated: false,
     authMode: "guest",
     idToken: null,
-    localUser: null, // { uid, firstName, email }
+    localUser: null,
     user: null,
     prefs: {
       language: "en",
@@ -27,16 +27,19 @@
       show_devanagari: true,
       onboarded: false,
     },
+    urlLangOverride: null,
     welcome: null,
     dailyVerse: null,
     currentVerse: null,
     starterChips: [],
     bookmarks: [],
     tracks: [],
-    activeTrack: { id: "isha_7day", day: 1, completed_days: [] },
+    tracksProgress: {}, // { [trackId]: number[] of completed days }
     quota: { used: 0, limit: 5 },
-    history: [], // 3-turn sliding window sent to /api/ask
+    history: [],
     firebaseAuth: null,
+    isSending: false,
+    hasUserAsked: false,
   };
 
   let draftPrefs = { ...state.prefs };
@@ -102,9 +105,14 @@
     return out.join("");
   }
 
-  function t(key) {
-    const dict = (window.UPNISHAD_I18N && window.UPNISHAD_I18N[state.prefs.language]) || window.UPNISHAD_I18N.en;
+  function t(key, langOverride) {
+    const code = langOverride || state.prefs.language || "en";
+    const dict = (window.UPNISHAD_I18N && window.UPNISHAD_I18N[code]) || window.UPNISHAD_I18N.en;
     return dict[key] || window.UPNISHAD_I18N.en[key] || key;
+  }
+
+  function slugifyVerse(verseId) {
+    return String(verseId || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   }
 
   function showToast(msg) {
@@ -112,21 +120,26 @@
     if (!el) return;
     el.textContent = msg;
     el.classList.remove("hidden");
-    setTimeout(() => el.classList.add("hidden"), 2600);
+    setTimeout(() => el.classList.add("hidden"), 2800);
   }
 
+  // Safe ISO-8859-1 header encoding so Hindi/Marathi/Gujarati names never crash fetch()
   function authHeaders() {
     const headers = { "Content-Type": "application/json" };
     if (state.idToken) {
       headers["Authorization"] = `Bearer ${state.idToken}`;
     } else if (state.localUser && state.localUser.uid) {
-      headers["X-Local-User"] = `${state.localUser.uid}|${state.localUser.firstName}|${state.localUser.email || ""}`;
+      headers["X-Local-User"] = [
+        encodeURIComponent(state.localUser.uid),
+        encodeURIComponent(state.localUser.firstName || "Seeker"),
+        encodeURIComponent(state.localUser.email || ""),
+      ].join("|");
     }
     return headers;
   }
 
   // ------------------------------------------------------------------
-  // Persistence (Local Storage for Guests; Backend API for Signed-In)
+  // Persistence & Guest -> Auth Migration
   // ------------------------------------------------------------------
   function loadLocalState() {
     try {
@@ -136,46 +149,55 @@
       if (Array.isArray(savedBookmarks)) state.bookmarks = savedBookmarks;
       const savedLocalUser = JSON.parse(localStorage.getItem(LS_LOCAL_USER_KEY) || "null");
       if (savedLocalUser && savedLocalUser.uid) state.localUser = savedLocalUser;
-      const savedTrack = JSON.parse(localStorage.getItem(LS_TRACK_KEY) || "null");
-      if (savedTrack && savedTrack.id) state.activeTrack = savedTrack;
-    } catch (_) {
-      // Ignore storage errors in private browsing
-    }
+      const savedTracks = JSON.parse(localStorage.getItem(LS_TRACKS_PROGRESS_KEY) || "null");
+      if (savedTracks && typeof savedTracks === "object") state.tracksProgress = savedTracks;
+    } catch (_) {}
   }
 
   function saveLocalState() {
     try {
       localStorage.setItem(LS_PREFS_KEY, JSON.stringify(state.prefs));
       localStorage.setItem(LS_BOOKMARKS_KEY, JSON.stringify(state.bookmarks));
-      localStorage.setItem(LS_TRACK_KEY, JSON.stringify(state.activeTrack));
+      localStorage.setItem(LS_TRACKS_PROGRESS_KEY, JSON.stringify(state.tracksProgress));
       if (state.localUser) localStorage.setItem(LS_LOCAL_USER_KEY, JSON.stringify(state.localUser));
       else localStorage.removeItem(LS_LOCAL_USER_KEY);
     } catch (_) {}
   }
 
+  function clearAllLocalState() {
+    try {
+      [LS_PREFS_KEY, LS_BOOKMARKS_KEY, LS_LOCAL_USER_KEY, LS_TRACKS_PROGRESS_KEY].forEach((k) =>
+        localStorage.removeItem(k)
+      );
+    } catch (_) {}
+  }
+
   // ------------------------------------------------------------------
-  // Dynamic Firebase Auth SDK Initialization (Zero overhead if unset)
+  // Firebase Auth SDK (Dynamic Load only when configured)
   // ------------------------------------------------------------------
   async function initFirebaseIfConfigured() {
     const fb = state.config.firebase;
-    if (!fb || !fb.enabled) return;
+    if (!fb || !fb.enabled) return false;
     try {
       const appMod = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
       const authMod = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
       const fbApp = appMod.initializeApp(fb);
       state.firebaseAuth = { auth: authMod.getAuth(fbApp), mod: authMod };
-      authMod.onAuthStateChanged(state.firebaseAuth.auth, async (fbUser) => {
-        if (fbUser) {
-          state.idToken = await fbUser.getIdToken();
+      return new Promise((resolve) => {
+        let settled = false;
+        authMod.onAuthStateChanged(state.firebaseAuth.auth, async (fbUser) => {
+          state.idToken = fbUser ? await fbUser.getIdToken() : null;
+          if (!fbUser) state.authenticated = false;
           await fetchMe();
-        } else {
-          state.idToken = null;
-          state.authenticated = false;
-          await fetchMe();
-        }
+          if (!settled) {
+            settled = true;
+            resolve(true);
+          }
+        });
       });
     } catch (err) {
-      console.warn("Firebase Web SDK failed to load; falling back to guest/local mode:", err);
+      console.warn("Firebase Web SDK unavailable; using guest/local mode:", err);
+      return false;
     }
   }
 
@@ -187,12 +209,11 @@
         state.idToken = await res.user.getIdToken();
         await fetchMe();
         if (!state.prefs.onboarded) openPrefsModal();
-      } catch (err) {
-        showToast("Google Sign-In cancelled.");
+      } catch (_) {
+        showToast(t("signInCancelled"));
       }
       return;
     }
-    // Seamless local profile modal when Firebase keys are not configured yet
     document.getElementById("local-auth-modal").classList.remove("hidden");
   }
 
@@ -225,6 +246,26 @@
     } catch (_) {}
   }
 
+  async function migrateGuestBookmarks(serverBookmarks) {
+    const serverSet = new Set(serverBookmarks || []);
+    const toSync = (state.bookmarks || []).filter((id) => !serverSet.has(id));
+    if (!toSync.length) return serverBookmarks || [];
+    let latest = serverBookmarks || [];
+    for (const vid of toSync.slice(0, 20)) {
+      try {
+        const res = await fetch(`/api/bookmarks/${encodeURIComponent(vid)}`, {
+          method: "POST",
+          headers: authHeaders(),
+        });
+        if (res.ok) {
+          const d = await res.json();
+          latest = d.bookmarks || latest;
+        }
+      } catch (_) {}
+    }
+    return latest;
+  }
+
   async function fetchMe() {
     const hr = new Date().getHours();
     const qs = new URLSearchParams({
@@ -236,6 +277,7 @@
       const res = await fetch(`/api/me?${qs.toString()}`, { headers: authHeaders() });
       if (!res.ok) return;
       const data = await res.json();
+      const wasGuest = !state.authenticated;
       state.authenticated = Boolean(data.authenticated);
       state.authMode = data.auth_mode || "guest";
       state.welcome = data.welcome;
@@ -245,15 +287,24 @@
 
       if (state.authenticated && data.user) {
         state.user = data.user;
-        state.prefs = { ...state.prefs, ...(data.preferences || {}) };
-        state.bookmarks = data.user.bookmarks || [];
-        if (data.user.active_track && data.user.active_track.id) {
-          state.activeTrack = data.user.active_track;
+        const serverPrefs = data.preferences || {};
+        state.prefs = { ...state.prefs, ...serverPrefs };
+        if (state.urlLangOverride) state.prefs.language = state.urlLangOverride;
+
+        // Preserve guest bookmarks on first sign-in instead of silently erasing them!
+        if (wasGuest && state.bookmarks.length > 0) {
+          state.bookmarks = await migrateGuestBookmarks(data.user.bookmarks || []);
+        } else {
+          state.bookmarks = data.user.bookmarks || [];
+        }
+
+        if (data.user.tracks_progress && typeof data.user.tracks_progress === "object") {
+          state.tracksProgress = { ...state.tracksProgress, ...data.user.tracks_progress };
         }
         saveLocalState();
       }
       if (!state.currentVerse && state.dailyVerse) {
-        await openVerseDrawer(state.dailyVerse.id, false);
+        await openVerseDrawer(state.dailyVerse.id, false, false);
       }
       renderAll();
     } catch (err) {
@@ -261,12 +312,16 @@
     }
   }
 
-  async function openVerseDrawer(verseId, recordProgress = true) {
+  async function openVerseDrawer(verseId, recordProgress = true, scrollOnMobile = false) {
     try {
       const res = await fetch(`/api/verse/${encodeURIComponent(verseId)}?lang=${state.prefs.language}`);
       if (!res.ok) return;
       state.currentVerse = await res.json();
       renderVerseDrawer();
+      if (scrollOnMobile && window.innerWidth <= 920) {
+        const card = document.getElementById("verse-drawer-card");
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
       if (recordProgress && state.authenticated) {
         fetch("/api/study-progress", {
           method: "POST",
@@ -297,13 +352,36 @@
     renderBookmarks();
   }
 
+  async function sendFeedback(kind, verseId, email = "") {
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ kind, verse_id: verseId || null, email: email || null, language: state.prefs.language }),
+      });
+      if (res.ok) {
+        showToast(kind === "waitlist" ? t("waitlistSuccess") : t("feedbackThanks"));
+      }
+    } catch (_) {
+      showToast(t("saveFailed"));
+    }
+  }
+
   async function sendQuestion(text) {
     const clean = (text || "").trim();
-    if (!clean) return;
+    if (!clean || state.isSending) return;
 
-    appendUserMessage(clean);
+    state.isSending = true;
+    const sendBtn = document.getElementById("send-btn");
     const loading = document.getElementById("loading-bar");
+    if (sendBtn) sendBtn.disabled = true;
     loading.classList.remove("hidden");
+
+    if (!state.hasUserAsked) {
+      document.getElementById("chat-history").innerHTML = "";
+      state.hasUserAsked = true;
+    }
+    appendUserMessage(clean);
 
     try {
       const res = await fetch("/api/ask", {
@@ -319,14 +397,20 @@
         }),
       });
       const data = await res.json();
+
+      if (res.status === 429) {
+        if (data.quota) state.quota = data.quota;
+        appendQuotaUpgradeCard(data);
+        renderQuota();
+        return;
+      }
+
       if (!res.ok) {
         appendBotMessage({
-          answer: data.message || data.detail || "Unable to process request right now.",
+          answer: data.message || data.detail || t("connectionErr"),
           citations: [],
           meta: { source: "error" },
         });
-        if (data.quota) state.quota = data.quota;
-        renderQuota();
         return;
       }
 
@@ -341,12 +425,14 @@
         renderStarterChips();
       }
       if (Array.isArray(data.citations) && data.citations.length > 0) {
-        await openVerseDrawer(data.citations[0].id, true);
+        await openVerseDrawer(data.citations[0].id, true, false);
       }
       renderQuota();
-    } catch (err) {
-      appendBotMessage({ answer: "Connection error. Please retry.", citations: [], meta: { source: "error" } });
+    } catch (_) {
+      appendBotMessage({ answer: t("connectionErr"), citations: [], meta: { source: "error" } });
     } finally {
+      state.isSending = false;
+      if (sendBtn) sendBtn.disabled = false;
       loading.classList.add("hidden");
     }
   }
@@ -362,10 +448,15 @@
     });
     const input = document.getElementById("user-input");
     if (input) input.placeholder = t("inputPlaceholder");
-
     document.querySelectorAll(".lang-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.lang === state.prefs.language);
     });
+  }
+
+  function renderInitialChatState() {
+    if (state.hasUserAsked) return;
+    const hist = document.getElementById("chat-history");
+    hist.innerHTML = `<div class="msg msg-bot"><p>${escapeHtml(t("chatEmptyGreeting"))}</p></div>`;
   }
 
   function renderAuthHeader() {
@@ -411,7 +502,7 @@
 
     const vLink = document.getElementById("daily-verse-link");
     vLink.textContent = state.dailyVerse.id;
-    vLink.onclick = () => openVerseDrawer(state.dailyVerse.id);
+    vLink.onclick = () => openVerseDrawer(state.dailyVerse.id, true, true);
 
     const sa = document.getElementById("daily-sanskrit");
     sa.textContent = state.prefs.show_devanagari ? state.dailyVerse.sanskrit : state.dailyVerse.iast;
@@ -421,29 +512,23 @@
   function renderTrackCard() {
     if (!state.tracks.length) return;
     const lang = state.prefs.language;
-    const track =
-      state.tracks.find((tr) => tr.focus === state.prefs.focus) ||
-      state.tracks.find((tr) => tr.id === state.activeTrack.id) ||
-      state.tracks[0];
-    const currentDay = Math.min(7, Math.max(1, state.activeTrack.day || 1));
-    const dayObj = track.days[currentDay - 1] || track.days[0];
-    const completedCount = (state.activeTrack.completed_days || []).length;
+    const track = state.tracks.find((tr) => tr.focus === state.prefs.focus) || state.tracks[0];
+    const completed = Array.isArray(state.tracksProgress[track.id]) ? state.tracksProgress[track.id] : [];
+    const nextDayNum = Math.min(7, (completed.length ? Math.max(...completed) : 0) + 1);
+    const dayObj = track.days[nextDayNum - 1] || track.days[0];
+    const pct = Math.round((completed.length / 7) * 100);
 
     document.getElementById("track-title").textContent = track.title[lang] || track.title.en;
-    document.getElementById("track-pct").textContent = `${completedCount}/7`;
+    document.getElementById("track-pct").textContent = `${completed.length}/7`;
     document.getElementById("track-next-topic").textContent =
-      `Day ${dayObj.day}: ${dayObj.topic[lang] || dayObj.topic.en} (${dayObj.verse_id})`;
-    document.getElementById("track-progress-fill").style.width = `${Math.max(14, Math.round((completedCount / 7) * 100))}%`;
+      `${t("dayWord")} ${dayObj.day}: ${dayObj.topic[lang] || dayObj.topic.en} (${dayObj.verse_id})`;
+    document.getElementById("track-progress-fill").style.width = `${pct}%`;
 
     document.getElementById("track-resume-btn").onclick = async () => {
-      await openVerseDrawer(dayObj.verse_id, false);
-      const completed = new Set(state.activeTrack.completed_days || []);
-      completed.add(dayObj.day);
-      state.activeTrack = {
-        id: track.id,
-        day: Math.min(7, dayObj.day + 1),
-        completed_days: Array.from(completed),
-      };
+      await openVerseDrawer(dayObj.verse_id, false, true);
+      const updatedSet = new Set(completed);
+      updatedSet.add(dayObj.day);
+      state.tracksProgress[track.id] = Array.from(updatedSet).sort((a, b) => a - b);
       saveLocalState();
       if (state.authenticated) {
         fetch("/api/study-progress", {
@@ -491,12 +576,39 @@
     div.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
+  function appendQuotaUpgradeCard(data) {
+    const hist = document.getElementById("chat-history");
+    const div = document.createElement("div");
+    div.className = "msg msg-bot";
+    const isGuest = Boolean(data.is_guest);
+    const limit = (data.quota && data.quota.limit) || (isGuest ? 5 : 20);
+    const nextLimit = data.next_limit || 20;
+    const msgText = (isGuest ? t("quotaGuestHit") : t("quotaUserHit"))
+      .replace("{limit}", String(limit))
+      .replace("{next_limit}", String(nextLimit));
+    const ctaLabel = isGuest ? t("unlock20Btn") : t("joinWaitlistBtn");
+
+    div.innerHTML = `
+      <p>${escapeHtml(msgText)}</p>
+      <div style="margin-top:10px;">
+        <button type="button" class="primary-btn" data-quota-cta="1">${escapeHtml(ctaLabel)}</button>
+      </div>
+    `;
+    div.querySelector("[data-quota-cta]").addEventListener("click", () => {
+      if (isGuest) triggerSignIn();
+      else document.getElementById("waitlist-modal").classList.remove("hidden");
+    });
+    hist.appendChild(div);
+    div.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
   function appendBotMessage(data) {
     const hist = document.getElementById("chat-history");
     const div = document.createElement("div");
     div.className = "msg msg-bot";
 
     const citations = data.citations || [];
+    const primaryVid = citations.length ? citations[0].id : "";
     let citeHeader = "";
     if (citations.length > 0 || (data.meta && (data.meta.cached || (data.meta.source || "").startsWith("deterministic")))) {
       const pills = citations
@@ -517,10 +629,23 @@
     const refBox = data.reflection_prompt
       ? `<div class="msg-reflection"><strong>${escapeHtml(t("reflectionLabel"))}:</strong> ${escapeHtml(data.reflection_prompt)}</div>`
       : "";
+    const fbBar =
+      data.meta && data.meta.source !== "error" && data.meta.source !== "safety_crisis_guardrail"
+        ? `<div style="display:flex;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
+            <button type="button" class="link-btn muted-small" data-fb="helpful">${escapeHtml(t("helpfulBtn"))}</button>
+            <button type="button" class="link-btn muted-small" data-fb="flag_citation">${escapeHtml(t("flagBtn"))}</button>
+           </div>`
+        : "";
 
-    div.innerHTML = `${citeHeader}${answerHtml}${appBox}${refBox}`;
+    div.innerHTML = `${citeHeader}${answerHtml}${appBox}${refBox}${fbBar}`;
     div.querySelectorAll("[data-open-verse]").forEach((btn) => {
-      btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse")));
+      btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse"), true, true));
+    });
+    div.querySelectorAll("[data-fb]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        sendFeedback(btn.getAttribute("data-fb"), primaryVid);
+      });
     });
     hist.appendChild(div);
     div.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -531,6 +656,8 @@
     const v = state.currentVerse;
     if (!v) return;
     const isSaved = state.bookmarks.includes(v.id);
+    const verseUrl = `https://upnishad.ai/verses/${slugifyVerse(v.id)}.html`;
+    const waHref = `https://wa.me/?text=${encodeURIComponent(`${v.ref_display}\n\n${v.sanskrit}\n\n${v.meaning}\n\n${verseUrl}`)}`;
 
     const glossHtml =
       v.gloss && v.gloss.length
@@ -572,6 +699,7 @@
         <div class="drawer-actions">
           <button id="drawer-save-btn" class="ghost-btn" type="button">${escapeHtml(isSaved ? t("savedVerse") : t("saveVerse"))}</button>
           <button id="drawer-share-btn" class="ghost-btn" type="button">${escapeHtml(t("shareCard"))}</button>
+          <a class="ghost-btn" href="${waHref}" target="_blank" rel="noopener">${escapeHtml(t("whatsappShare"))}</a>
         </div>
       </div>
       ${state.prefs.show_devanagari ? `<div class="sanskrit-block">${escapeHtml(v.sanskrit)}</div>` : ""}
@@ -582,9 +710,9 @@
     `;
 
     document.getElementById("drawer-save-btn").addEventListener("click", () => toggleBookmark(v.id));
-    document.getElementById("drawer-share-btn").addEventListener("click", () => downloadShareCard(v));
+    document.getElementById("drawer-share-btn").addEventListener("click", () => shareOrDownloadCard(v));
     container.querySelectorAll("[data-open-verse]").forEach((btn) => {
-      btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse")));
+      btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse"), true, false));
     });
   }
 
@@ -605,12 +733,17 @@
       )
       .join("");
     list.querySelectorAll("[data-open-verse]").forEach((btn) => {
-      btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse")));
+      btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse"), true, true));
     });
   }
 
-  // Client-side Canvas Shareable Shloka Card (Zero Server Cost!)
-  function downloadShareCard(v) {
+  // Client-side Canvas Shareable Card with Web Share API + Font Readiness + Direct Verse URL
+  async function shareOrDownloadCard(v) {
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+    const slug = slugifyVerse(v.id);
+    const verseUrl = `https://upnishad.ai/verses/${slug}.html`;
     const canvas = document.createElement("canvas");
     canvas.width = 1080;
     canvas.height = 1080;
@@ -627,38 +760,65 @@
     ctx.strokeRect(48, 48, 984, 984);
 
     ctx.fillStyle = "#f6a64d";
-    ctx.font = "600 32px Outfit, sans-serif";
-    ctx.fillText("ॐ  UPNISHAD.AI  •  CITATION-VERIFIED VEDANTA", 96, 130);
+    ctx.font = "600 30px Outfit, sans-serif";
+    ctx.fillText(`ॐ  UPNISHAD.AI  •  ${t("badgeLamp").toUpperCase()}`, 92, 126);
 
     ctx.fillStyle = "#ffd08a";
-    ctx.font = "600 38px Outfit, sans-serif";
-    ctx.fillText(v.ref_display, 96, 210);
+    ctx.font = "600 36px Outfit, sans-serif";
+    ctx.fillText(v.ref_display, 92, 200);
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "500 40px 'Noto Sans Devanagari', sans-serif";
-    let y = 310;
-    for (const line of wrapText(ctx, v.sanskrit, 880)) {
-      ctx.fillText(line, 96, y);
-      y += 62;
+    ctx.font = "500 38px 'Noto Sans Devanagari', sans-serif";
+    let y = 290;
+    for (const line of wrapText(ctx, v.sanskrit, 890)) {
+      ctx.fillText(line, 92, y);
+      y += 58;
     }
 
-    y += 30;
+    y += 28;
     ctx.fillStyle = "#d4d8e4";
-    ctx.font = "400 32px Outfit, 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif";
-    for (const line of wrapText(ctx, v.meaning, 880).slice(0, 8)) {
-      ctx.fillText(line, 96, y);
-      y += 48;
+    // Dynamically shrink meaning font size if long so nothing gets clipped!
+    let fontSize = 31;
+    let lines = [];
+    while (fontSize >= 22) {
+      ctx.font = `400 ${fontSize}px Outfit, 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif`;
+      lines = wrapText(ctx, v.meaning, 890);
+      if (y + lines.length * (fontSize + 14) <= 920) break;
+      fontSize -= 2;
+    }
+    for (const line of lines) {
+      ctx.fillText(line, 92, y);
+      y += fontSize + 14;
     }
 
-    ctx.fillStyle = "#9aa2b6";
-    ctx.font = "500 26px Outfit, sans-serif";
-    ctx.fillText("upnishad.ai  —  AI as Lamp, Not Guru", 96, 985);
+    ctx.fillStyle = "#ffd08a";
+    ctx.font = "500 24px Outfit, sans-serif";
+    ctx.fillText(`upnishad.ai/verses/${slug}.html`, 92, 985);
 
-    const a = document.createElement("a");
-    a.download = `${v.id.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-upnishad-ai.png`;
-    a.href = canvas.toDataURL("image/png");
-    a.click();
-    showToast(t("cardDownloaded"));
+    const filename = `${slug}-upnishad-ai.png`;
+    canvas.toBlob(async (blob) => {
+      if (blob && navigator.share && navigator.canShare) {
+        const file = new File([blob], filename, { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: v.ref_display,
+              text: `${v.ref_display} — ${v.meaning}`,
+              url: verseUrl,
+            });
+            return;
+          } catch (_) {
+            // Fall through to direct download
+          }
+        }
+      }
+      const a = document.createElement("a");
+      a.download = filename;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+      showToast(t("cardDownloaded"));
+    }, "image/png");
   }
 
   function wrapText(ctx, text, maxWidth) {
@@ -682,7 +842,7 @@
   }
 
   // ------------------------------------------------------------------
-  // Preference Onboarding Modal
+  // Preference Modal (Live Language Preview inside modal!)
   // ------------------------------------------------------------------
   function openPrefsModal() {
     draftPrefs = { ...state.prefs };
@@ -696,7 +856,7 @@
     el.innerHTML = options
       .map(
         ([val, lbl]) =>
-          `<button type="button" class="opt-btn ${draftPrefs[key] === val ? "selected" : ""}" data-opt-val="${escapeHtml(String(val))}">${escapeHtml(lbl)}</button>`
+          `<button type="button" class="opt-btn ${draftPrefs[key] === val ? "selected" : ""}">${escapeHtml(lbl)}</button>`
       )
       .join("");
     el.querySelectorAll(".opt-btn").forEach((btn, idx) => {
@@ -708,6 +868,7 @@
   }
 
   function renderPrefsModal() {
+    const previewLang = draftPrefs.language;
     renderOptionGroup("pref-lang-grid", [
       ["en", "English"],
       ["hi", "हिन्दी"],
@@ -715,48 +876,56 @@
       ["gu", "ગુજરાતી"],
     ], "language");
     renderOptionGroup("pref-focus-grid", [
-      ["mental_clarity", t("focusMental")],
-      ["dharma_purpose", t("focusDharma")],
-      ["advaita_philosophy", t("focusAdvaita")],
-      ["daily_verse", t("focusDaily")],
+      ["mental_clarity", t("focusMental", previewLang)],
+      ["dharma_purpose", t("focusDharma", previewLang)],
+      ["advaita_philosophy", t("focusAdvaita", previewLang)],
+      ["daily_verse", t("focusDaily", previewLang)],
     ], "focus");
     renderOptionGroup("pref-depth-grid", [
-      ["practical", t("modePractical")],
-      ["deep", t("modeDeep")],
+      ["practical", t("modePractical", previewLang)],
+      ["deep", t("modeDeep", previewLang)],
     ], "depth");
     renderOptionGroup("pref-corpus-grid", [
-      ["both", t("corpusBoth")],
-      ["gita", t("corpusGita")],
-      ["upanishads", t("corpusUpanishads")],
+      ["both", t("corpusBoth", previewLang)],
+      ["gita", t("corpusGita", previewLang)],
+      ["upanishads", t("corpusUpanishads", previewLang)],
     ], "corpus");
     renderOptionGroup("pref-script-grid", [
-      [true, t("scriptFull")],
-      [false, t("scriptSimple")],
+      [true, t("scriptFull", previewLang)],
+      [false, t("scriptSimple", previewLang)],
     ], "show_devanagari");
   }
 
   async function savePreferences() {
+    state.urlLangOverride = null;
     state.prefs = { ...draftPrefs, onboarded: true };
     saveLocalState();
-    document.getElementById("prefs-modal").classList.add("hidden");
 
     if (state.authenticated) {
       const hr = new Date().getHours();
-      const res = await fetch(`/api/preferences?hour=${hr}`, {
-        method: "PUT",
-        headers: authHeaders(),
-        body: JSON.stringify(state.prefs),
-      });
-      if (res.ok) {
+      try {
+        const res = await fetch(`/api/preferences?hour=${hr}`, {
+          method: "PUT",
+          headers: authHeaders(),
+          body: JSON.stringify(state.prefs),
+        });
+        if (!res.ok) {
+          showToast(t("saveFailed"));
+          return;
+        }
         const data = await res.json();
         state.welcome = data.welcome;
         state.dailyVerse = data.daily_verse;
         state.starterChips = data.starter_chips || [];
+      } catch (_) {
+        showToast(t("saveFailed"));
+        return;
       }
     } else {
       await fetchMe();
     }
-    if (state.currentVerse) await openVerseDrawer(state.currentVerse.id, false);
+    document.getElementById("prefs-modal").classList.add("hidden");
+    if (state.currentVerse) await openVerseDrawer(state.currentVerse.id, false, false);
     renderAll();
   }
 
@@ -767,6 +936,7 @@
     renderDailyCard();
     renderTrackCard();
     renderModeToggle();
+    renderInitialChatState();
     renderStarterChips();
     renderQuota();
     renderVerseDrawer();
@@ -779,13 +949,16 @@
   document.addEventListener("DOMContentLoaded", async () => {
     loadLocalState();
 
-    // Respect URL deep-link params (?mode=deep&verse=BG+2.47&lang=hi)
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "deep" || params.get("mode") === "deep_dive") state.prefs.depth = "deep";
-    if (["en", "hi", "mr", "gu"].includes(params.get("lang"))) state.prefs.language = params.get("lang");
+    if (["en", "hi", "mr", "gu"].includes(params.get("lang"))) {
+      state.urlLangOverride = params.get("lang");
+      state.prefs.language = state.urlLangOverride;
+    }
 
     document.querySelectorAll(".lang-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        state.urlLangOverride = null;
         state.prefs.language = btn.dataset.lang;
         saveLocalState();
         if (state.authenticated) {
@@ -793,29 +966,33 @@
             method: "PUT",
             headers: authHeaders(),
             body: JSON.stringify({ language: state.prefs.language }),
-          });
+          }).catch(() => {});
         }
         await fetchMe();
-        if (state.currentVerse) await openVerseDrawer(state.currentVerse.id, false);
+        if (state.currentVerse) await openVerseDrawer(state.currentVerse.id, false, false);
       });
     });
 
-    document.getElementById("mode-practical").addEventListener("click", () => {
-      state.prefs.depth = "practical";
+    const switchDepth = async (newDepth) => {
+      state.prefs.depth = newDepth;
       saveLocalState();
       renderModeToggle();
-    });
-    document.getElementById("mode-deep").addEventListener("click", () => {
-      state.prefs.depth = "deep";
-      saveLocalState();
-      renderModeToggle();
-    });
+      if (state.authenticated) {
+        fetch(`/api/preferences?hour=${new Date().getHours()}`, {
+          method: "PUT",
+          headers: authHeaders(),
+          body: JSON.stringify({ depth: newDepth }),
+        }).catch(() => {});
+      }
+    };
+    document.getElementById("mode-practical").addEventListener("click", () => switchDepth("practical"));
+    document.getElementById("mode-deep").addEventListener("click", () => switchDepth("deep"));
 
     document.getElementById("ask-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const input = document.getElementById("user-input");
       const val = input.value.trim();
-      if (!val) return;
+      if (!val || state.isSending) return;
       input.value = "";
       sendQuestion(val);
     });
@@ -828,6 +1005,9 @@
     document.getElementById("delete-data-btn").addEventListener("click", async () => {
       if (!window.confirm(t("deleteConfirm"))) return;
       await fetch("/api/me", { method: "DELETE", headers: authHeaders() });
+      clearAllLocalState();
+      state.bookmarks = [];
+      state.tracksProgress = {};
       await triggerSignOut();
       document.getElementById("prefs-modal").classList.add("hidden");
     });
@@ -840,20 +1020,40 @@
       const name = document.getElementById("local-name-input").value.trim();
       const email = document.getElementById("local-email-input").value.trim();
       if (!name) return;
-      const slug = (email || name).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 24) || "user";
-      state.localUser = { uid: slug, firstName: name, email };
+      // Non-ASCII safe deterministic/unique UID (never collapses Indic names to "user")
+      const asciiSlug = (email || name).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
+      const uniqueSuffix = Math.random().toString(36).slice(2, 8);
+      const uid = asciiSlug ? `${asciiSlug}_${uniqueSuffix}` : `seeker_${uniqueSuffix}`;
+      state.localUser = { uid, firstName: name, email };
       saveLocalState();
       document.getElementById("local-auth-modal").classList.add("hidden");
       await fetchMe();
       if (!state.prefs.onboarded) openPrefsModal();
     });
 
+    document.getElementById("open-waitlist-btn").addEventListener("click", () => {
+      document.getElementById("waitlist-modal").classList.remove("hidden");
+    });
+    document.getElementById("close-waitlist").addEventListener("click", () => {
+      document.getElementById("waitlist-modal").classList.add("hidden");
+    });
+    document.getElementById("waitlist-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("waitlist-email-input").value.trim();
+      if (!email) return;
+      await sendFeedback("waitlist", "", email);
+      document.getElementById("waitlist-email-input").value = "";
+      document.getElementById("waitlist-modal").classList.add("hidden");
+    });
+
     await Promise.all([fetchConfig(), fetchTracks()]);
-    await initFirebaseIfConfigured();
-    await fetchMe();
+    const firebaseHandledMe = await initFirebaseIfConfigured();
+    if (!firebaseHandledMe) {
+      await fetchMe();
+    }
 
     if (params.get("verse")) {
-      await openVerseDrawer(params.get("verse"), false);
+      await openVerseDrawer(params.get("verse"), false, false);
     }
     if (params.get("ask")) {
       sendQuestion(params.get("ask"));

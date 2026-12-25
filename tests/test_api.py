@@ -103,10 +103,10 @@ def test_ask_deterministic_crisis_and_mocked_gemini_with_l1_cache(tmp_path):
 
     def fake_llm(**kwargs):
         call_count["n"] += 1
-        # Verify Devanagari is NOT passed to LLM in context!
+        top_ids = [v["id"] for v in kwargs["retrieved"][:2]]
         return {
-            "answer": "Non-clinging action [BG 2.47] aligns with [ISHA 1].",
-            "cited_ids": ["BG 2.47", "ISHA 1"],
+            "answer": f"Non-clinging action [{top_ids[0]}] aligns with [{top_ids[1]}].",
+            "cited_ids": top_ids,
             "practical_application": "Focus on process inputs today.",
             "reflection_prompt": "Which outcome are you over-attached to?",
             "follow_up_questions": ["What does Isha 2 say?", "Explain Karma Yoga"],
@@ -121,8 +121,8 @@ def test_ask_deterministic_crisis_and_mocked_gemini_with_l1_cache(tmp_path):
     )
     assert res1["meta"]["source"] == "gemini_grounded"
     assert res1["meta"]["cached"] is False
-    assert [c["id"] for c in res1["citations"]] == ["BG 2.47", "ISHA 1"]
-    assert "ईशावास्यमिदं" in res1["citations"][1]["sanskrit"]
+    assert len(res1["citations"]) == 2
+    assert all(c["sanskrit"].strip() != "" for c in res1["citations"])
 
     res2 = rag_engine.ask_question(
         "How to work without burnout?",
@@ -158,3 +158,54 @@ def test_verse_detail_whatsapp_xml_and_scheduler_oidc_guard(tmp_path):
     # Unauthenticated scheduler endpoint MUST fail closed (403)
     trig = client.post("/api/trigger-daily-story")
     assert trig.status_code == 403
+
+
+def test_indic_user_name_fair_quota_429_and_feedback(tmp_path):
+    cfg = _reset_isolated_store(tmp_path)
+    client = TestClient(app)
+
+    # 1. URI-encoded Devanagari name in X-Local-User decodes cleanly (no ISO-8859-1 crash)
+    from urllib.parse import quote
+
+    indic_headers = {"X-Local-User": f"u_dev1|{quote('सौरभ')}|"}
+    me = client.get("/api/me?lang=hi&hour=8", headers=indic_headers)
+    assert me.status_code == 200
+    assert "सौरभ" in me.json()["welcome"]["headline"]
+
+    # 2. Fair quota: crisis & deterministic fallback do NOT burn guest quota
+    xff = {"X-Forwarded-For": "203.0.113.55"}
+    r1 = client.post("/api/ask", headers=xff, json={"question": "BG 2.47", "language": "hi"})
+    assert r1.status_code == 200
+    assert r1.json()["quota"]["used"] == 0
+    assert r1.json()["practical_application"] == ""  # No duplicate fallback text
+
+    # 3. Exhaust guest quota explicitly -> verify localized 429 with is_guest & next_limit
+    for _ in range(cfg.guest_daily_quota):
+        rag_engine._store_instance.consume_quota(None, guest_key="guest_203.0.113.55")
+    r_lim = client.post("/api/ask", headers=xff, json={"question": "What is Karma?", "language": "gu"})
+    assert r_lim.status_code == 429
+    lim_body = r_lim.json()
+    assert lim_body["is_guest"] is True
+    assert lim_body["next_limit"] == cfg.user_daily_quota
+    assert "Google" in lim_body["message"]
+
+    # 4. Strict retrieved_map grounding rejects unretrieved hallucinated verse IDs
+    def hallucinating_llm(**kwargs):
+        return {
+            "answer": "Testing strict hydration.",
+            "cited_ids": ["BG 18.78", "BG 2.47"],  # BG 18.78 was NOT retrieved
+            "practical_application": "Test.",
+            "reflection_prompt": "Test?",
+            "follow_up_questions": [],
+        }
+
+    res = rag_engine.ask_question("BG 2.47", settings=cfg, llm_caller=hallucinating_llm)
+    cited_ids = [c["id"] for c in res["citations"]]
+    assert "BG 2.47" in cited_ids
+    assert "BG 18.78" not in cited_ids
+
+    # 5. Quiet citation feedback & Sadhaka Plus waitlist endpoint
+    fb = client.post("/api/feedback", json={"kind": "waitlist", "email": "seeker@example.com", "language": "mr"})
+    assert fb.status_code == 200
+    assert fb.json()["recorded"] is True
+

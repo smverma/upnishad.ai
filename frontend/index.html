@@ -5,10 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Upnishad.ai — Citation-Verified Vedanta Study Companion</title>
   <meta name="description" content="Explore the Bhagavad Gita and Principal Upanishads (Isha, Katha, Mandukya) with verified Sanskrit shlokas, Gita-Upanishad cross-links, and calm philosophical inquiry in English, Hindi, Marathi, and Gujarati." />
+  <link rel="canonical" href="https://upnishad.ai/" />
+  <meta property="og:title" content="Upnishad.ai — Citation-Verified Vedanta Study Companion" />
+  <meta property="og:description" content="AI as Lamp, Not Guru. Verified Sanskrit verses from the Bhagavad Gita and Principal Upanishads in English, Hindi, Marathi, and Gujarati." />
+  <meta property="og:url" content="https://upnishad.ai/" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Upnishad.ai",
+    "url": "https://upnishad.ai/",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Web",
+    "inLanguage": ["en", "hi", "mr", "gu", "sa"],
+    "description": "Citation-verified Bhagavad Gita and Principal Upanishads study companion."
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Gujarati:wght@400;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -66,13 +84,13 @@
           <article class="surface-card track-card">
             <div class="card-head">
               <span id="track-title" class="accent-label" data-i18n="trackCardTitle">Guided 7-Day Study Track</span>
-              <span id="track-pct" class="muted-small">1/7</span>
+              <span id="track-pct" class="muted-small">0/7</span>
             </div>
             <p id="track-next-topic" class="muted-copy"></p>
-            <div class="progress-bar"><div id="track-progress-fill" class="progress-fill"></div></div>
+            <div class="progress-bar"><div id="track-progress-fill" class="progress-fill" style="width: 0%"></div></div>
             <div class="track-footer">
               <button id="track-resume-btn" class="link-btn" type="button" data-i18n="resumeTrack">Study Next Mantra →</button>
-              <a href="verses/index.html" class="muted-link" data-i18n="exploreVerses">Browse SEO Verse Index</a>
+              <a href="verses/index.html" class="muted-link" data-i18n="exploreVerses">Explore All Verses</a>
             </div>
           </article>
         </section>
@@ -109,15 +127,15 @@
         </section>
       </main>
 
-      <!-- Right Column: Glass-Box Citation Drawer & Saved Verses -->
+      <!-- Right Column: Verified Verse & Source Drawer + Saved Verses -->
       <aside class="drawer-column">
-        <section class="surface-card drawer-card">
+        <section id="verse-drawer-card" class="surface-card drawer-card">
           <div class="card-head">
             <div>
-              <h2 data-i18n="drawerTitle">Glass-Box Citation Drawer</h2>
+              <h2 data-i18n="drawerTitle">Verified Verse &amp; Source</h2>
               <p class="muted-small" data-i18n="drawerSubtitle">Click any citation badge to inspect exact Sanskrit &amp; cross-links</p>
             </div>
-            <span class="pill-badge" data-i18n="drawerBadge">Verified Primary Text</span>
+            <span class="pill-badge" data-i18n="drawerBadge">Primary Sanskrit Text</span>
           </div>
 
           <div id="verse-drawer-body" class="verse-drawer-body"></div>
@@ -133,10 +151,13 @@
       </aside>
     </div>
 
-    <!-- Trust, Safety & Transparency Footer -->
+    <!-- Trust, Safety, Transparency & Discreet Patron Footer -->
     <footer class="app-footer">
       <p data-i18n="footerDisclaimer">Upnishad.ai is an educational Vedanta study tool—not a guru, religious authority, or medical/mental-health advisor.</p>
-      <p class="muted-small" data-i18n="privacyNote">Privacy: Avoid entering personally identifying secrets. Signed-in users can delete all data in 1 click.</p>
+      <p class="muted-small">
+        <span data-i18n="privacyNote">Privacy: Avoid entering personally identifying secrets. Signed-in users can delete all data in 1 click.</span>
+        · <button id="open-waitlist-btn" class="link-btn" type="button" data-i18n="joinWaitlistBtn">Join Sadhaka Plus Waitlist</button>
+      </p>
     </footer>
   </div>
 
@@ -183,33 +204,53 @@
     </div>
   </div>
 
-  <!-- Local Profile Sign-In Modal (Used automatically when Firebase Auth keys are not configured) -->
+  <!-- Localized Profile Sign-In Modal (Used automatically when Firebase Auth keys are unset) -->
   <div id="local-auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-sm">
       <div class="modal-head">
         <div>
-          <h2>Local Profile Sign-In</h2>
-          <p class="muted-small">Firebase Web API keys are not set yet. Sign in locally to test full backend preference tracking &amp; contextual welcome.</p>
+          <h2 data-i18n="localAuthTitle">Sign In to Personalize</h2>
+          <p class="muted-small" data-i18n="localAuthSubtitle">Unlock 20 daily AI questions, tailored welcomes, and saved verses.</p>
         </div>
-        <button id="close-local-auth" class="ghost-btn" type="button">Close</button>
+        <button id="close-local-auth" class="ghost-btn" type="button" data-i18n="closeBtn">Close</button>
       </div>
       <form id="local-auth-form" class="modal-body">
         <div class="pref-group">
-          <label for="local-name-input">Your First Name</label>
-          <input id="local-name-input" type="text" required maxlength="40" placeholder="e.g., Saurabh" />
+          <label for="local-name-input" data-i18n="localNameLabel">Your First Name</label>
+          <input id="local-name-input" type="text" required maxlength="40" placeholder="e.g., Saurabh / सौरभ" />
         </div>
         <div class="pref-group">
-          <label for="local-email-input">Email (optional)</label>
+          <label for="local-email-input" data-i18n="localEmailLabel">Email (optional)</label>
           <input id="local-email-input" type="email" maxlength="80" placeholder="you@gmail.com" />
         </div>
-        <button type="submit" class="primary-btn full-width">Continue</button>
+        <button type="submit" class="primary-btn full-width" data-i18n="localContinueBtn">Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Discreet Sadhaka Plus Waitlist Modal -->
+  <div id="waitlist-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <div>
+          <h2 data-i18n="waitlistTitle">Sadhaka Plus (Early Access)</h2>
+          <p class="muted-small" data-i18n="waitlistSubtitle">Optional patron tier coming soon. Core study remains free forever.</p>
+        </div>
+        <button id="close-waitlist" class="ghost-btn" type="button" data-i18n="closeBtn">Close</button>
+      </div>
+      <form id="waitlist-form" class="modal-body">
+        <div class="pref-group">
+          <label for="waitlist-email-input" data-i18n="localEmailLabel">Email</label>
+          <input id="waitlist-email-input" type="email" required maxlength="120" placeholder="you@gmail.com" />
+        </div>
+        <button type="submit" class="primary-btn full-width" data-i18n="waitlistSubmit">Notify Me</button>
       </form>
     </div>
   </div>
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="i18n.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="i18n.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

@@ -20,7 +20,7 @@ jobs:
       - name: Rebuild SQLite corpus & verify SEO generator
         run: |
           python scripts/build_corpus.py
-          python scripts/generate_seo_pages.py --limit 30
+          python scripts/generate_seo_pages.py --limit 120
       - name: Run test suite
         run: pytest -v
 

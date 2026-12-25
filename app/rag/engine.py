@@ -125,7 +125,7 @@ def _build_deterministic_fallback(
 
     return {
         "answer": headers[lang_code],
-        "practical_application": meaning,
+        "practical_application": "",
         "reflection_prompt": reflection[lang_code],
         "citations": [_verse_card_payload(v, lang_code) for v in retrieved[:3]],
         "follow_up_questions": get_starter_chips(focus, lang_code)[:3],
@@ -304,18 +304,16 @@ def ask_question(
         print(f"Gemini call failed, serving deterministic corpus fallback: {exc}")
         return _build_deterministic_fallback(clean_query, retrieved, lang_code, depth, focus, reason="llm_fallback")
 
-    # 6. Deterministically hydrate verified verse citations (0% hallucinated Sanskrit)
+    # 6. Deterministically hydrate verified verse citations STRICTLY from retrieved context (0% hallucinated or ungrounded citations)
     raw_cited_ids = parsed.get("cited_ids") or []
     retrieved_map = {v["id"]: v for v in retrieved}
     hydrated_verses: List[Dict[str, Any]] = []
     seen = set()
     for cid in raw_cited_ids:
         norm = corp.normalize_verse_id(str(cid))
-        if norm and norm not in seen:
-            v_obj = retrieved_map.get(norm) or corp.get_verse(norm)
-            if v_obj:
-                hydrated_verses.append(v_obj)
-                seen.add(norm)
+        if norm and norm not in seen and norm in retrieved_map:
+            hydrated_verses.append(retrieved_map[norm])
+            seen.add(norm)
     if not hydrated_verses and retrieved:
         hydrated_verses = retrieved[:2]
 

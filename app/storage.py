@@ -110,6 +110,11 @@ class StateStore:
                     payload_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS feedback (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -198,14 +203,15 @@ class StateStore:
         doc = self.get_or_create_user(uid)
         doc["last_verse"] = verse_id
         if track_id and day is not None:
-            track = doc.setdefault("active_track", {"id": track_id, "day": 1, "completed_days": []})
-            if track.get("id") != track_id:
-                track = {"id": track_id, "day": day, "completed_days": []}
-                doc["active_track"] = track
-            completed = set(track.get("completed_days") or [])
+            tracks_map = doc.setdefault("tracks_progress", {})
+            completed = set(tracks_map.get(track_id) or [])
             completed.add(int(day))
-            track["completed_days"] = sorted(completed)
-            track["day"] = min(7, max(completed) + 1)
+            tracks_map[track_id] = sorted(completed)
+            doc["active_track"] = {
+                "id": track_id,
+                "day": min(7, max(completed) + 1),
+                "completed_days": tracks_map[track_id],
+            }
         self._save_user_doc(uid, doc)
         return doc
 
@@ -218,31 +224,57 @@ class StateStore:
                 conn.execute("DELETE FROM users WHERE uid = ?", (uid,))
         return True
 
+    def record_feedback(self, payload: Dict[str, Any]) -> None:
+        """Stores lightweight citation feedback or Sadhaka Plus waitlist signups."""
+        now = datetime.now(timezone.utc).isoformat()
+        data = dict(payload)
+        data["created_at"] = now
+        if self._firestore_client is not None:
+            self._firestore_client.collection("feedback").add(data)
+        else:
+            with self._local_conn() as conn:
+                conn.execute(
+                    "INSERT INTO feedback (payload_json, created_at) VALUES (?, ?)",
+                    (json.dumps(data, ensure_ascii=False), now),
+                )
+
     # ------------------------------------------------------------------
-    # Quota & Global Daily Hard Circuit Breaker
+    # Fair Quota Check (read-only) + Consume (only on live LLM calls)
     # ------------------------------------------------------------------
-    def check_and_consume_quota(self, uid: Optional[str], guest_key: str = "guest") -> Tuple[bool, Dict[str, int]]:
+    def get_quota_status(self, uid: Optional[str], guest_key: str = "guest") -> Tuple[bool, Dict[str, int]]:
         today = date.today().isoformat()
         if uid:
             doc = self.get_or_create_user(uid)
             quota = doc["quota"]
-            if quota["used"] >= quota["limit"]:
-                return False, {"used": quota["used"], "limit": quota["limit"]}
+            return quota["used"] < quota["limit"], {"used": quota["used"], "limit": quota["limit"]}
+
+        with self._lock:
+            used = self._guest_buckets.get((today, guest_key), 0)
+            limit = self.settings.guest_daily_quota
+            return used < limit, {"used": used, "limit": limit}
+
+    def consume_quota(self, uid: Optional[str], guest_key: str = "guest") -> Dict[str, int]:
+        today = date.today().isoformat()
+        if uid:
+            doc = self.get_or_create_user(uid)
+            quota = doc["quota"]
             quota["used"] += 1
             self._save_user_doc(uid, doc)
-            return True, {"used": quota["used"], "limit": quota["limit"]}
+            return {"used": quota["used"], "limit": quota["limit"]}
 
         with self._lock:
             key = (today, guest_key)
-            used = self._guest_buckets.get(key, 0)
-            limit = self.settings.guest_daily_quota
-            if used >= limit:
-                return False, {"used": used, "limit": limit}
-            self._guest_buckets[key] = used + 1
-            # Prune stale day keys
+            used = self._guest_buckets.get(key, 0) + 1
+            self._guest_buckets[key] = used
             if len(self._guest_buckets) > 2000:
                 self._guest_buckets = {k: v for k, v in self._guest_buckets.items() if k[0] == today}
-            return True, {"used": used + 1, "limit": limit}
+            return {"used": used, "limit": self.settings.guest_daily_quota}
+
+    def check_and_consume_quota(self, uid: Optional[str], guest_key: str = "guest") -> Tuple[bool, Dict[str, int]]:
+        allowed, status = self.get_quota_status(uid, guest_key=guest_key)
+        if not allowed:
+            return False, status
+        return True, self.consume_quota(uid, guest_key=guest_key)
 
     def allow_global_llm_call(self) -> bool:
         today = date.today().isoformat()

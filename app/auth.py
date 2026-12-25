@@ -68,7 +68,9 @@ def get_optional_user(
 
     # Local fallback mode ONLY when Firebase project is not configured
     if not cfg.firebase_project_id and x_local_user:
-        parts = [p.strip() for p in x_local_user.split("|")]
+        from urllib.parse import unquote
+
+        parts = [unquote(p.strip()) for p in x_local_user.split("|")]
         uid = parts[0] if parts and parts[0] else ""
         if uid:
             name = (parts[1] if len(parts) > 1 and parts[1] else "Seeker")[:40]

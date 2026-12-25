@@ -33,10 +33,17 @@ def test_study_tracks_reference_verified_corpus_verses():
 def test_seo_pages_generated_with_multilingual_content():
     verses_dir = ROOT / "frontend" / "verses"
     assert (verses_dir / "index.html").exists()
+    assert (verses_dir / "bg-2-47.html").exists(), "Cross-linked Gita verse bg-2-47.html must exist (no 404!)"
+    assert (ROOT / "frontend" / "sitemap.xml").exists()
+    assert (ROOT / "frontend" / "robots.txt").exists()
+
     isha_html = (verses_dir / "isha-1.html").read_text(encoding="utf-8")
     assert "Isha Upanishad, Mantra 1" in isha_html
     assert "ईशावास्यमिदं" in isha_html
     assert "मराठी" in isha_html and "ગુજરાતી" in isha_html
+    assert 'rel="canonical"' in isha_html
+    assert "application/ld+json" in isha_html
+    assert "wa.me/?text=" in isha_html
 
 
 def test_frontend_js_syntax_valid():
