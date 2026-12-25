@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Single-document per-user profile storing preferences, bookmarks, study track progress, streak, and daily fair-use quota.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "first_name": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 320 },
+        "preferences": { "type": "object" },
+        "active_track": { "type": "object" },
+        "tracks_progress": { "type": "object" },
+        "bookmarks": { "type": "array", "maxItems": 100 },
+        "last_verse": { "type": "string", "maxLength": 40 },
+        "streak_days": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "last_active_date": { "type": "string", "maxLength": 20 },
+        "quota": { "type": "object" },
+        "updated_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "first_name", "preferences", "bookmarks", "streak_days", "quota"]
+    },
+    "AnswerCache": {
+      "title": "Answer Cache",
+      "description": "Server-managed L2 exact-hash cache for grounded scripture responses (server-only access).",
+      "type": "object",
+      "properties": {
+        "answer": { "type": "string", "maxLength": 8000 },
+        "cached_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["answer"]
+    },
+    "FeedbackEntry": {
+      "title": "Feedback & Waitlist Entry",
+      "description": "Server-managed citation feedback and optional Sadhaka Plus waitlist submissions (server-only access).",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["helpful", "flag_citation", "waitlist"] },
+        "uid": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["kind", "created_at"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private owner-only user profile document"
+    },
+    "/answer_cache/{cacheKey}": {
+      "schema": "AnswerCache",
+      "description": "Backend-only grounded Q&A cache"
+    },
+    "/feedback/{feedbackId}": {
+      "schema": "FeedbackEntry",
+      "description": "Backend-only citation feedback and waitlist log"
+    }
+  }
+}

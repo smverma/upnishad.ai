@@ -1,0 +1,55 @@
+rules_version = '2';
+
+// Assumed Data Model (all writes/mutations are server-only via FastAPI Admin/Cloud Run SDK):
+// - Collection users (ID: {userId} == Firebase Auth UID):
+//   uid: string (required, immutable, == userId, size <= 128)
+//   first_name: string (required, size <= 60)
+//   email: string (optional, size <= 320)
+//   preferences: map (required)
+//   active_track: map (optional)
+//   tracks_progress: map (optional)
+//   bookmarks: list (required, size <= 100)
+//   last_verse: string (optional, size <= 40)
+//   streak_days: int (required, 0..100000)
+//   last_active_date: string (optional, size <= 20)
+//   quota: map (required; server-enforced daily LLM fair-use quota)
+//   updated_at: string (optional, size <= 64)
+// - Collection answer_cache (ID: {cacheKey}): server-only L2 grounded response cache
+// - Collection feedback (ID: {feedbackId}): server-only citation feedback & waitlist log
+//
+// Access Matrix (backend-mediated architecture — frontend uses Firebase Auth + FastAPI /api/*):
+// - users/{userId}:
+//   - get: owner only (request.auth != null && request.auth.uid == userId)
+//   - list: denied (prevents user enumeration & PII exposure)
+//   - create, update, delete: denied to clients (all profile mutations, streak tracking,
+//     daily quota enforcement, and DPDP deletions are performed exclusively by the
+//     authenticated FastAPI backend via server SDK so clients cannot forge or reset quotas)
+// - answer_cache/{cacheKey}: denied to all clients (backend service account only)
+// - feedback/{feedbackId}: denied to all clients (backend service account only)
+// - /{document=**}: default deny
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    match /answer_cache/{cacheKey} {
+      allow read, write: if false;
+    }
+
+    match /feedback/{feedbackId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

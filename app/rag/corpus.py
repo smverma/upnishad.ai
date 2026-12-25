@@ -10,7 +10,10 @@ Replaces PyTorch + SentenceTransformers + FAISS + Pinecone with:
 import hashlib
 import json
 import re
-import sqlite3
+try:
+    import sqlite3
+except ImportError:
+    from pysqlite3 import dbapi2 as sqlite3  # type: ignore
 from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional

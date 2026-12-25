@@ -12,7 +12,10 @@ from collections import OrderedDict
 from datetime import date, datetime, timezone
 import json
 from pathlib import Path
-import sqlite3
+try:
+    import sqlite3
+except ImportError:
+    from pysqlite3 import dbapi2 as sqlite3  # type: ignore
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 

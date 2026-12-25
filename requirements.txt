@@ -10,3 +10,4 @@ google-auth==2.63.7
 google-cloud-firestore==2.34.3
 requests==2.34.2
 twilio==9.14.1
+pysqlite3-binary==0.5.4.post2; sys_platform == "linux"

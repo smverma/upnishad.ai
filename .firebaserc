@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "intelligent-vial-ttpdm",
+    "production": "intelligent-vial-ttpdm"
+  }
+}

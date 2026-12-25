@@ -1,0 +1,23 @@
+# Cloud Run --no-build --run-upload ignore file (keep vendor/, app/, frontend/, firebase-applet-config.json, Procfile)
+.git/
+.github/
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+tests/
+scripts/
+app/data/bhagavad_gita.csv
+app/data/local_state.db
+Dockerfile
+.dockerignore
+requirements-dev.txt
+firebase.json
+firestore.rules
+firebase-blueprint.json
+*.md
+*.log
