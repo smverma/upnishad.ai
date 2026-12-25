@@ -208,6 +208,7 @@ async def get_me(
             "uid": doc["uid"],
             "first_name": doc["first_name"],
             "email": doc.get("email", ""),
+            "picture": user.picture or "",
             "streak_days": doc.get("streak_days", 1),
             "last_verse": doc.get("last_verse", ""),
             "active_track": doc.get("active_track", {}),

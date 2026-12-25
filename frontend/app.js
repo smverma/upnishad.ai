@@ -1,9 +1,8 @@
 /**
- * Upnishad.ai Frontend Controller (v2.1 — Post PO/Sales/Marketing Iteration)
- * - Multilingual EN / HI / MR / GU UI, AI routing, and non-Latin-safe auth headers
- * - Progressive Google Sign-In with guest bookmark migration (zero data loss)
- * - Fair-use 429 upgrade card, quiet 👍/⚑ citation feedback & Sadhaka Plus waitlist
- * - Track-scoped 7-day progress (0% baseline), mobile drawer scroll, Web Share + WhatsApp cards
+ * Upnishad.ai Frontend Controller (v2.2 — Calm, Uncluttered Sanctuary + Google Avatar)
+ * - Clean single-column reading experience with slide-over Verse & Saved sheets
+ * - Google Sign-In profile picture avatar in topbar menu & personal greeting (with initial fallback)
+ * - Multilingual EN / HI / MR / GU UI with beginner-friendly progressive disclosure
  * - Safe HTML-escaped Markdown rendering (Zero XSS)
  */
 (() => {
@@ -12,11 +11,14 @@
   const LS_LOCAL_USER_KEY = "upnishad_local_user_v2";
   const LS_TRACKS_PROGRESS_KEY = "upnishad_tracks_progress_v2";
 
+  const GOOGLE_G_SVG = `<svg class="google-g-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.44a5.51 5.51 0 0 1-2.39 3.61v3h3.86c2.26-2.08 3.58-5.15 3.58-8.85z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.86-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.28v3.09A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.28A7.22 7.22 0 0 1 4.9 12c0-.79.14-1.56.37-2.28V6.63H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.37l3.99-3.09z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.59 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.63l3.99 3.09C6.22 6.86 8.87 4.75 12 4.75z"/></svg>`;
+
   const state = {
     config: { firebase: { enabled: false }, guest_daily_quota: 5, user_daily_quota: 20 },
     authenticated: false,
     authMode: "guest",
     idToken: null,
+    firebasePhotoURL: "",
     localUser: null,
     user: null,
     prefs: {
@@ -34,18 +36,19 @@
     starterChips: [],
     bookmarks: [],
     tracks: [],
-    tracksProgress: {}, // { [trackId]: number[] of completed days }
+    tracksProgress: {},
     quota: { used: 0, limit: 5 },
     history: [],
     firebaseAuth: null,
     isSending: false,
     hasUserAsked: false,
+    menuOpen: false,
   };
 
   let draftPrefs = { ...state.prefs };
 
   // ------------------------------------------------------------------
-  // Helpers: Safe HTML Escaping & Safe Markdown Rendering (Zero XSS!)
+  // Helpers: Safe HTML Escaping & Safe Markdown Rendering (Zero XSS)
   // ------------------------------------------------------------------
   function escapeHtml(str) {
     return String(str || "").replace(/[&<>"']/g, (ch) => ({
@@ -55,6 +58,30 @@
       '"': "&quot;",
       "'": "&#39;",
     }[ch]));
+  }
+
+  function safeImageUrl(url) {
+    const clean = String(url || "").trim();
+    return /^https?:\/\//i.test(clean) ? clean : "";
+  }
+
+  function getUserAvatarUrl() {
+    return safeImageUrl((state.user && state.user.picture) || state.firebasePhotoURL || "");
+  }
+
+  function renderAvatarHtml(name, large = false) {
+    const url = getUserAvatarUrl();
+    const initial = (String(name || "U").trim().charAt(0) || "U").toUpperCase();
+    const imgCls = large ? "user-avatar-lg" : "user-avatar";
+    const fbCls = large ? "user-avatar-fallback lg" : "user-avatar-fallback";
+    if (url) {
+      return (
+        `<img class="${imgCls}" src="${escapeHtml(url)}" alt="${escapeHtml(name)}" referrerpolicy="no-referrer" ` +
+        `onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';" />` +
+        `<span class="${fbCls}" style="display:none">${escapeHtml(initial)}</span>`
+      );
+    }
+    return `<span class="${fbCls}">${escapeHtml(initial)}</span>`;
   }
 
   function renderSafeMarkdown(rawText) {
@@ -76,7 +103,7 @@
         .replace(/`([^`]+)`/g, "<code>$1</code>")
         .replace(/\[(BG\s+\d+\.\d+|ISHA\s+\d+|MANDUKYA\s+\d+|KATHA\s+\d+\.\d+\.\d+)\]/gi, (m, cid) => {
           const upper = cid.toUpperCase();
-          return `<button type="button" class="cite-pill" data-open-verse="${upper}">[${upper}]</button>`;
+          return `<button type="button" class="cite-pill" data-open-verse="${upper}">${upper}</button>`;
         });
 
     for (const line of lines) {
@@ -123,7 +150,6 @@
     setTimeout(() => el.classList.add("hidden"), 2800);
   }
 
-  // Safe ISO-8859-1 header encoding so Hindi/Marathi/Gujarati names never crash fetch()
   function authHeaders() {
     const headers = { "Content-Type": "application/json" };
     if (state.idToken) {
@@ -131,7 +157,7 @@
     } else if (state.localUser && state.localUser.uid) {
       headers["X-Local-User"] = [
         encodeURIComponent(state.localUser.uid),
-        encodeURIComponent(state.localUser.firstName || "Seeker"),
+        encodeURIComponent(state.localUser.firstName || "Friend"),
         encodeURIComponent(state.localUser.email || ""),
       ].join("|");
     }
@@ -173,7 +199,27 @@
   }
 
   // ------------------------------------------------------------------
-  // Firebase Auth SDK (Dynamic Load + Auto 1-Hour JWT Token Refresh)
+  // Slide-Over Sheet & Modal Helpers
+  // ------------------------------------------------------------------
+  function closeAllOverlays() {
+    document.getElementById("verse-sheet-backdrop").classList.add("hidden");
+    document.getElementById("saved-sheet-backdrop").classList.add("hidden");
+    document.getElementById("prefs-modal").classList.add("hidden");
+    document.getElementById("local-auth-modal").classList.add("hidden");
+    document.getElementById("waitlist-modal").classList.add("hidden");
+    state.menuOpen = false;
+    const dd = document.getElementById("user-dropdown");
+    if (dd) dd.classList.add("hidden");
+  }
+
+  function openSavedSheet() {
+    closeAllOverlays();
+    renderBookmarks();
+    document.getElementById("saved-sheet-backdrop").classList.remove("hidden");
+  }
+
+  // ------------------------------------------------------------------
+  // Firebase Auth SDK (Google Sign-In + Profile Photo + Auto Refresh)
   // ------------------------------------------------------------------
   async function initFirebaseIfConfigured() {
     const fb = state.config.firebase;
@@ -187,11 +233,15 @@
         let settled = false;
         authMod.onIdTokenChanged(state.firebaseAuth.auth, async (fbUser) => {
           state.idToken = fbUser ? await fbUser.getIdToken() : null;
+          state.firebasePhotoURL = fbUser && fbUser.photoURL ? fbUser.photoURL : "";
           if (!fbUser) state.authenticated = false;
           if (!settled) {
             await fetchMe();
             settled = true;
             resolve(true);
+          } else {
+            renderAuthHeader();
+            renderWelcome();
           }
         });
       });
@@ -209,7 +259,6 @@
     }
   }
 
-  // Lazy Cloudflare Turnstile support when TURNSTILE_SITE_KEY is configured on GCP
   let turnstileLoaded = false;
   async function getTurnstileTokenIfEnabled() {
     const siteKey = state.config.turnstile_site_key;
@@ -245,6 +294,7 @@
       try {
         const res = await state.firebaseAuth.mod.signInWithPopup(state.firebaseAuth.auth, provider);
         state.idToken = await res.user.getIdToken();
+        state.firebasePhotoURL = (res.user && res.user.photoURL) || "";
         await fetchMe();
         if (!state.prefs.onboarded) openPrefsModal();
       } catch (_) {
@@ -260,9 +310,11 @@
       await state.firebaseAuth.mod.signOut(state.firebaseAuth.auth);
     }
     state.idToken = null;
+    state.firebasePhotoURL = "";
     state.localUser = null;
     state.authenticated = false;
     state.user = null;
+    state.menuOpen = false;
     saveLocalState();
     await fetchMe();
   }
@@ -325,11 +377,11 @@
 
       if (state.authenticated && data.user) {
         state.user = data.user;
+        if (data.user.picture) state.firebasePhotoURL = data.user.picture;
         const serverPrefs = data.preferences || {};
         state.prefs = { ...state.prefs, ...serverPrefs };
         if (state.urlLangOverride) state.prefs.language = state.urlLangOverride;
 
-        // Preserve guest bookmarks on first sign-in instead of silently erasing them!
         if (wasGuest && state.bookmarks.length > 0) {
           state.bookmarks = await migrateGuestBookmarks(data.user.bookmarks || []);
         } else {
@@ -341,24 +393,21 @@
         }
         saveLocalState();
       }
-      if (!state.currentVerse && state.dailyVerse) {
-        await openVerseDrawer(state.dailyVerse.id, false, false);
-      }
       renderAll();
     } catch (err) {
       console.error("Failed to fetch /api/me:", err);
     }
   }
 
-  async function openVerseDrawer(verseId, recordProgress = true, scrollOnMobile = false) {
+  async function openVerseDrawer(verseId, recordProgress = true, openSheet = true) {
     try {
       const res = await fetch(`/api/verse/${encodeURIComponent(verseId)}?lang=${state.prefs.language}`);
       if (!res.ok) return;
       state.currentVerse = await res.json();
       renderVerseDrawer();
-      if (scrollOnMobile && window.innerWidth <= 920) {
-        const card = document.getElementById("verse-drawer-card");
-        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (openSheet) {
+        document.getElementById("saved-sheet-backdrop").classList.add("hidden");
+        document.getElementById("verse-sheet-backdrop").classList.remove("hidden");
       }
       if (recordProgress && state.authenticated) {
         fetch("/api/study-progress", {
@@ -412,13 +461,12 @@
     state.isSending = true;
     const sendBtn = document.getElementById("send-btn");
     const loading = document.getElementById("loading-bar");
+    const hist = document.getElementById("chat-history");
     if (sendBtn) sendBtn.disabled = true;
     loading.classList.remove("hidden");
+    hist.classList.remove("hidden");
+    state.hasUserAsked = true;
 
-    if (!state.hasUserAsked) {
-      document.getElementById("chat-history").innerHTML = "";
-      state.hasUserAsked = true;
-    }
     appendUserMessage(clean);
 
     try {
@@ -465,9 +513,6 @@
         state.starterChips = data.follow_up_questions;
         renderStarterChips();
       }
-      if (Array.isArray(data.citations) && data.citations.length > 0) {
-        await openVerseDrawer(data.citations[0].id, true, false);
-      }
       renderQuota();
     } catch (_) {
       appendBotMessage({ answer: t("connectionErr"), citations: [], meta: { source: "error" } });
@@ -489,30 +534,72 @@
     });
     const input = document.getElementById("user-input");
     if (input) input.placeholder = t("inputPlaceholder");
-    document.querySelectorAll(".lang-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.lang === state.prefs.language);
-    });
-  }
-
-  function renderInitialChatState() {
-    if (state.hasUserAsked) return;
-    const hist = document.getElementById("chat-history");
-    hist.innerHTML = `<div class="msg msg-bot"><p>${escapeHtml(t("chatEmptyGreeting"))}</p></div>`;
+    const langSel = document.getElementById("lang-select");
+    if (langSel) langSel.value = state.prefs.language;
   }
 
   function renderAuthHeader() {
     const slot = document.getElementById("auth-slot");
     if (state.authenticated && state.user) {
+      const name = state.user.first_name || "Friend";
+      const email = state.user.email || "";
+      const streak = state.user.streak_days || 1;
       slot.innerHTML = `
-        <div class="user-pill">
-          <span class="streak-chip">🔥 ${state.user.streak_days || 1}${escapeHtml(t("streakSuffix"))}</span>
-          <button id="signout-btn" class="ghost-btn" type="button">${escapeHtml(state.user.first_name)} · ${escapeHtml(t("signOut"))}</button>
+        <button id="user-menu-btn" class="user-menu-trigger" type="button" aria-haspopup="menu" aria-expanded="${state.menuOpen}">
+          ${renderAvatarHtml(name, false)}
+          <span class="hide-xs">${escapeHtml(name)}</span>
+          <span aria-hidden="true" style="font-size:0.7rem;color:var(--muted);">▾</span>
+        </button>
+        <div id="user-dropdown" class="user-dropdown ${state.menuOpen ? "" : "hidden"}" role="menu">
+          <div class="user-dropdown-head">
+            ${renderAvatarHtml(name, true)}
+            <div>
+              <div class="user-dropdown-name">${escapeHtml(name)}</div>
+              ${email ? `<div class="user-dropdown-meta">${escapeHtml(email)}</div>` : ""}
+              <div class="user-dropdown-meta">🔥 ${streak}${escapeHtml(t("streakSuffix"))}</div>
+            </div>
+          </div>
+          <button id="menu-prefs-btn" class="dropdown-item" type="button" role="menuitem">
+            <span>${escapeHtml(t("preferences"))}</span>
+          </button>
+          <button id="menu-saved-btn" class="dropdown-item" type="button" role="menuitem">
+            <span>${escapeHtml(t("savedVersesTitle"))}</span>
+            <span class="muted-small">${state.bookmarks.length}</span>
+          </button>
+          <a href="verses/index.html" class="dropdown-item" role="menuitem">
+            <span>${escapeHtml(t("exploreVerses"))}</span>
+          </a>
+          <button id="signout-btn" class="dropdown-item danger" type="button" role="menuitem">
+            <span>${escapeHtml(t("signOut"))}</span>
+          </button>
         </div>
       `;
+
+      document.getElementById("user-menu-btn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.menuOpen = !state.menuOpen;
+        const dd = document.getElementById("user-dropdown");
+        if (dd) dd.classList.toggle("hidden", !state.menuOpen);
+        e.currentTarget.setAttribute("aria-expanded", String(state.menuOpen));
+      });
+      document.getElementById("menu-prefs-btn").addEventListener("click", () => {
+        state.menuOpen = false;
+        openPrefsModal();
+      });
+      document.getElementById("menu-saved-btn").addEventListener("click", () => {
+        state.menuOpen = false;
+        openSavedSheet();
+      });
       document.getElementById("signout-btn").addEventListener("click", triggerSignOut);
     } else {
-      const lbl = state.config.firebase && state.config.firebase.enabled ? t("signInGoogle") : t("signInDemo");
-      slot.innerHTML = `<button id="signin-btn" class="primary-btn" type="button">${escapeHtml(lbl)}</button>`;
+      const fbEnabled = state.config.firebase && state.config.firebase.enabled;
+      const lbl = fbEnabled ? t("signInGoogle") : t("signInDemo");
+      slot.innerHTML = `
+        <button id="signin-btn" class="google-signin-btn" type="button">
+          ${fbEnabled ? GOOGLE_G_SVG : ""}
+          <span>${escapeHtml(lbl)}</span>
+        </button>
+      `;
       document.getElementById("signin-btn").addEventListener("click", triggerSignIn);
     }
   }
@@ -520,17 +607,19 @@
   function renderWelcome() {
     const h = document.getElementById("welcome-headline");
     const sub = document.getElementById("welcome-subtext");
-    const acts = document.getElementById("welcome-actions");
+    const avWrap = document.getElementById("hero-user-avatar");
+
     if (state.welcome) {
       h.textContent = state.welcome.headline;
       sub.textContent = state.welcome.subtext;
     }
-    if (!state.authenticated) {
-      const lbl = state.config.firebase && state.config.firebase.enabled ? t("signInGoogle") : t("signInDemo");
-      acts.innerHTML = `<button id="welcome-signin-btn" class="primary-btn" type="button">${escapeHtml(lbl)}</button>`;
-      document.getElementById("welcome-signin-btn").addEventListener("click", triggerSignIn);
+
+    if (state.authenticated && state.user) {
+      avWrap.innerHTML = renderAvatarHtml(state.user.first_name || "Friend", true);
+      avWrap.classList.remove("hidden");
     } else {
-      acts.innerHTML = "";
+      avWrap.innerHTML = "";
+      avWrap.classList.add("hidden");
     }
   }
 
@@ -538,16 +627,17 @@
     if (!state.dailyVerse) return;
     const lbl = document.getElementById("daily-card-label");
     lbl.textContent = state.authenticated
-      ? `${t("dailyCardTitleAuth")}: ${(state.welcome && state.welcome.focus_label) || ""}`
+      ? (state.welcome && state.welcome.focus_label) || t("dailyCardTitleAuth")
       : t("dailyCardTitleGuest");
 
-    const vLink = document.getElementById("daily-verse-link");
-    vLink.textContent = state.dailyVerse.id;
-    vLink.onclick = () => openVerseDrawer(state.dailyVerse.id, true, true);
+    document.getElementById("daily-verse-ref").textContent = state.dailyVerse.ref_display || state.dailyVerse.id;
+    document.getElementById("daily-meaning").textContent = state.dailyVerse.meaning;
 
     const sa = document.getElementById("daily-sanskrit");
     sa.textContent = state.prefs.show_devanagari ? state.dailyVerse.sanskrit : state.dailyVerse.iast;
-    document.getElementById("daily-meaning").textContent = state.dailyVerse.meaning;
+
+    const vLink = document.getElementById("daily-verse-link");
+    vLink.onclick = () => openVerseDrawer(state.dailyVerse.id, true, true);
   }
 
   function renderTrackCard() {
@@ -562,10 +652,12 @@
     document.getElementById("track-title").textContent = track.title[lang] || track.title.en;
     document.getElementById("track-pct").textContent = `${completed.length}/7`;
     document.getElementById("track-next-topic").textContent =
-      `${t("dayWord")} ${dayObj.day}: ${dayObj.topic[lang] || dayObj.topic.en} (${dayObj.verse_id})`;
+      `${t("dayWord")} ${dayObj.day}: ${dayObj.topic[lang] || dayObj.topic.en}`;
     document.getElementById("track-progress-fill").style.width = `${pct}%`;
 
-    document.getElementById("track-resume-btn").onclick = async () => {
+    const btn = document.getElementById("track-resume-btn");
+    btn.textContent = completed.length > 0 ? t("continueTrack") : t("resumeTrack");
+    btn.onclick = async () => {
       await openVerseDrawer(dayObj.verse_id, false, true);
       const updatedSet = new Set(completed);
       updatedSet.add(dayObj.day);
@@ -590,7 +682,7 @@
   function renderStarterChips() {
     const el = document.getElementById("starter-chips");
     el.innerHTML = "";
-    (state.starterChips || []).forEach((q) => {
+    (state.starterChips || []).slice(0, 3).forEach((q) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "chip-btn";
@@ -631,7 +723,7 @@
 
     div.innerHTML = `
       <p>${escapeHtml(msgText)}</p>
-      <div style="margin-top:10px;">
+      <div style="margin-top:12px;">
         <button type="button" class="primary-btn" data-quota-cta="1">${escapeHtml(ctaLabel)}</button>
       </div>
     `;
@@ -653,7 +745,7 @@
     let citeHeader = "";
     if (citations.length > 0 || (data.meta && (data.meta.cached || (data.meta.source || "").startsWith("deterministic")))) {
       const pills = citations
-        .map((c) => `<button type="button" class="cite-pill" data-open-verse="${escapeHtml(c.id)}">[${escapeHtml(c.id)}]</button>`)
+        .map((c) => `<button type="button" class="cite-pill" data-open-verse="${escapeHtml(c.id)}">${escapeHtml(c.id)}</button>`)
         .join("");
       let badge = "";
       if (data.meta && data.meta.cached) badge = `<span class="meta-pill">${escapeHtml(t("cachedBadge"))}</span>`;
@@ -672,9 +764,9 @@
       : "";
     const fbBar =
       data.meta && data.meta.source !== "error" && data.meta.source !== "safety_crisis_guardrail"
-        ? `<div style="display:flex;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
-            <button type="button" class="link-btn muted-small" data-fb="helpful">${escapeHtml(t("helpfulBtn"))}</button>
-            <button type="button" class="link-btn muted-small" data-fb="flag_citation">${escapeHtml(t("flagBtn"))}</button>
+        ? `<div class="msg-feedback">
+            <button type="button" class="subtle-link-btn" data-fb="helpful">${escapeHtml(t("helpfulBtn"))}</button>
+            <button type="button" class="subtle-link-btn" data-fb="flag_citation">${escapeHtml(t("flagBtn"))}</button>
            </div>`
         : "";
 
@@ -694,17 +786,20 @@
 
   function renderVerseDrawer() {
     const container = document.getElementById("verse-drawer-body");
+    const titleEl = document.getElementById("verse-sheet-title");
     const v = state.currentVerse;
     if (!v) return;
+
+    titleEl.textContent = v.ref_display || v.id;
     const isSaved = state.bookmarks.includes(v.id);
     const verseUrl = `https://upnishad.ai/verses/${slugifyVerse(v.id)}.html`;
     const waHref = `https://wa.me/?text=${encodeURIComponent(`${v.ref_display}\n\n${v.sanskrit}\n\n${v.meaning}\n\n${verseUrl}`)}`;
 
     const glossHtml =
       v.gloss && v.gloss.length
-        ? `<div>
-            <div class="section-subhead">${escapeHtml(t("padacchedaTitle"))}</div>
-            <div class="gloss-grid">
+        ? `<details class="detail-accordion">
+            <summary>${escapeHtml(t("padacchedaTitle"))} (${v.gloss.length})</summary>
+            <div class="detail-accordion-body">
               ${v.gloss
                 .map(
                   ([term, desc]) =>
@@ -712,15 +807,15 @@
                 )
                 .join("")}
             </div>
-          </div>`
+          </details>`
         : "";
 
     const links = v.cross_link_details || [];
     const crossHtml =
       links.length
-        ? `<div>
-            <div class="section-subhead">${escapeHtml(t("crossLinksTitle"))}</div>
-            <div class="cross-links-list">
+        ? `<details class="detail-accordion">
+            <summary>${escapeHtml(t("crossLinksTitle"))} (${links.length})</summary>
+            <div class="detail-accordion-body">
               ${links
                 .map(
                   (lk) =>
@@ -731,21 +826,18 @@
                 )
                 .join("")}
             </div>
-          </div>`
+          </details>`
         : "";
 
     container.innerHTML = `
-      <div class="drawer-verse-head">
-        <div class="drawer-verse-title">${escapeHtml(v.ref_display)}</div>
-        <div class="drawer-actions">
-          <button id="drawer-save-btn" class="ghost-btn" type="button">${escapeHtml(isSaved ? t("savedVerse") : t("saveVerse"))}</button>
-          <button id="drawer-share-btn" class="ghost-btn" type="button">${escapeHtml(t("shareCard"))}</button>
-          <a class="ghost-btn" href="${waHref}" target="_blank" rel="noopener">${escapeHtml(t("whatsappShare"))}</a>
-        </div>
+      <div class="drawer-actions">
+        <button id="drawer-save-btn" class="ghost-btn" type="button">${escapeHtml(isSaved ? t("savedVerse") : t("saveVerse"))}</button>
+        <button id="drawer-share-btn" class="ghost-btn" type="button">${escapeHtml(t("shareCard"))}</button>
+        <a class="ghost-btn" href="${waHref}" target="_blank" rel="noopener">${escapeHtml(t("whatsappShare"))}</a>
       </div>
+      <div class="meaning-block">${escapeHtml(v.meaning)}</div>
       ${state.prefs.show_devanagari ? `<div class="sanskrit-block">${escapeHtml(v.sanskrit)}</div>` : ""}
       <div class="iast-block">${escapeHtml(v.iast)}</div>
-      <div class="meaning-block">${escapeHtml(v.meaning)}</div>
       ${glossHtml}
       ${crossHtml}
     `;
@@ -753,13 +845,21 @@
     document.getElementById("drawer-save-btn").addEventListener("click", () => toggleBookmark(v.id));
     document.getElementById("drawer-share-btn").addEventListener("click", () => shareOrDownloadCard(v));
     container.querySelectorAll("[data-open-verse]").forEach((btn) => {
-      btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse"), true, false));
+      btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse"), true, true));
     });
   }
 
   function renderBookmarks() {
-    document.getElementById("sync-status").textContent = state.authenticated ? t("syncAuth") : t("syncGuest");
+    const badge = document.getElementById("saved-count-badge");
+    if (badge) {
+      badge.textContent = String(state.bookmarks.length);
+      badge.classList.toggle("hidden", state.bookmarks.length === 0);
+    }
+    const syncEl = document.getElementById("sync-status");
+    if (syncEl) syncEl.textContent = state.authenticated ? t("syncAuth") : t("syncGuest");
+
     const list = document.getElementById("bookmarks-list");
+    if (!list) return;
     if (!state.bookmarks.length) {
       list.innerHTML = `<p class="muted-small">${escapeHtml(t("noBookmarks"))}</p>`;
       return;
@@ -778,7 +878,7 @@
     });
   }
 
-  // Client-side Canvas Shareable Card with Web Share API + Font Readiness + Direct Verse URL
+  // Shareable Shloka Image Card (Warm Parchment Aesthetic)
   async function shareOrDownloadCard(v) {
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
@@ -791,50 +891,49 @@
     const ctx = canvas.getContext("2d");
 
     const grad = ctx.createLinearGradient(0, 0, 1080, 1080);
-    grad.addColorStop(0, "#12131c");
-    grad.addColorStop(1, "#221a14");
+    grad.addColorStop(0, "#fbf8f2");
+    grad.addColorStop(1, "#f2e9db");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1080, 1080);
 
-    ctx.strokeStyle = "#f6a64d";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(48, 48, 984, 984);
+    ctx.strokeStyle = "#b85d19";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(52, 52, 976, 976);
 
-    ctx.fillStyle = "#f6a64d";
-    ctx.font = "600 30px Outfit, sans-serif";
-    ctx.fillText(`ॐ  UPNISHAD.AI  •  ${t("badgeLamp").toUpperCase()}`, 92, 126);
+    ctx.fillStyle = "#b85d19";
+    ctx.font = "600 28px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText("ॐ  UPNISHAD.AI", 96, 128);
 
-    ctx.fillStyle = "#ffd08a";
-    ctx.font = "600 36px Outfit, sans-serif";
-    ctx.fillText(v.ref_display, 92, 200);
+    ctx.fillStyle = "#6f655a";
+    ctx.font = "600 32px Lora, Georgia, serif";
+    ctx.fillText(v.ref_display, 96, 198);
 
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "500 38px 'Noto Sans Devanagari', sans-serif";
-    let y = 290;
-    for (const line of wrapText(ctx, v.sanskrit, 890)) {
-      ctx.fillText(line, 92, y);
-      y += 58;
+    ctx.fillStyle = "#1f1a15";
+    ctx.font = "500 36px 'Noto Sans Devanagari', sans-serif";
+    let y = 286;
+    for (const line of wrapText(ctx, v.sanskrit, 888)) {
+      ctx.fillText(line, 96, y);
+      y += 56;
     }
 
-    y += 28;
-    ctx.fillStyle = "#d4d8e4";
-    // Dynamically shrink meaning font size if long so nothing gets clipped!
+    y += 30;
+    ctx.fillStyle = "#3c342b";
     let fontSize = 31;
     let lines = [];
     while (fontSize >= 22) {
-      ctx.font = `400 ${fontSize}px Outfit, 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif`;
-      lines = wrapText(ctx, v.meaning, 890);
-      if (y + lines.length * (fontSize + 14) <= 920) break;
+      ctx.font = `400 ${fontSize}px Lora, 'Noto Sans Devanagari', 'Noto Sans Gujarati', Georgia, serif`;
+      lines = wrapText(ctx, v.meaning, 888);
+      if (y + lines.length * (fontSize + 15) <= 920) break;
       fontSize -= 2;
     }
     for (const line of lines) {
-      ctx.fillText(line, 92, y);
-      y += fontSize + 14;
+      ctx.fillText(line, 96, y);
+      y += fontSize + 15;
     }
 
-    ctx.fillStyle = "#ffd08a";
-    ctx.font = "500 24px Outfit, sans-serif";
-    ctx.fillText(`upnishad.ai/verses/${slug}.html`, 92, 985);
+    ctx.fillStyle = "#b85d19";
+    ctx.font = "500 24px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(`upnishad.ai/verses/${slug}.html`, 96, 982);
 
     const filename = `${slug}-upnishad-ai.png`;
     canvas.toBlob(async (blob) => {
@@ -849,9 +948,7 @@
               url: verseUrl,
             });
             return;
-          } catch (_) {
-            // Fall through to direct download
-          }
+          } catch (_) {}
         }
       }
       const a = document.createElement("a");
@@ -883,9 +980,10 @@
   }
 
   // ------------------------------------------------------------------
-  // Preference Modal (Live Language Preview inside modal!)
+  // Preferences Modal
   // ------------------------------------------------------------------
   function openPrefsModal() {
+    closeAllOverlays();
     draftPrefs = { ...state.prefs };
     renderPrefsModal();
     document.getElementById("delete-data-btn").classList.toggle("hidden", !state.authenticated);
@@ -977,10 +1075,8 @@
     renderDailyCard();
     renderTrackCard();
     renderModeToggle();
-    renderInitialChatState();
     renderStarterChips();
     renderQuota();
-    renderVerseDrawer();
     renderBookmarks();
   }
 
@@ -997,21 +1093,19 @@
       state.prefs.language = state.urlLangOverride;
     }
 
-    document.querySelectorAll(".lang-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        state.urlLangOverride = null;
-        state.prefs.language = btn.dataset.lang;
-        saveLocalState();
-        if (state.authenticated) {
-          await fetch(`/api/preferences?hour=${new Date().getHours()}`, {
-            method: "PUT",
-            headers: authHeaders(),
-            body: JSON.stringify({ language: state.prefs.language }),
-          }).catch(() => {});
-        }
-        await fetchMe();
-        if (state.currentVerse) await openVerseDrawer(state.currentVerse.id, false, false);
-      });
+    document.getElementById("lang-select").addEventListener("change", async (e) => {
+      state.urlLangOverride = null;
+      state.prefs.language = e.target.value;
+      saveLocalState();
+      if (state.authenticated) {
+        await fetch(`/api/preferences?hour=${new Date().getHours()}`, {
+          method: "PUT",
+          headers: authHeaders(),
+          body: JSON.stringify({ language: state.prefs.language }),
+        }).catch(() => {});
+      }
+      await fetchMe();
+      if (state.currentVerse) await openVerseDrawer(state.currentVerse.id, false, false);
     });
 
     const switchDepth = async (newDepth) => {
@@ -1038,10 +1132,32 @@
       sendQuestion(val);
     });
 
-    document.getElementById("prefs-btn").addEventListener("click", openPrefsModal);
-    document.getElementById("close-prefs-btn").addEventListener("click", () => {
-      document.getElementById("prefs-modal").classList.add("hidden");
+    document.getElementById("open-saved-btn").addEventListener("click", openSavedSheet);
+    document.getElementById("close-verse-sheet").addEventListener("click", closeAllOverlays);
+    document.getElementById("close-saved-sheet").addEventListener("click", closeAllOverlays);
+
+    ["verse-sheet-backdrop", "saved-sheet-backdrop", "prefs-modal", "local-auth-modal", "waitlist-modal"].forEach(
+      (id) => {
+        document.getElementById(id).addEventListener("click", (e) => {
+          if (e.target.id === id) closeAllOverlays();
+        });
+      }
+    );
+
+    document.addEventListener("click", (e) => {
+      if (state.menuOpen && !e.target.closest("#auth-slot")) {
+        state.menuOpen = false;
+        const dd = document.getElementById("user-dropdown");
+        if (dd) dd.classList.add("hidden");
+      }
     });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAllOverlays();
+    });
+
+    document.getElementById("prefs-btn").addEventListener("click", openPrefsModal);
+    document.getElementById("close-prefs-btn").addEventListener("click", closeAllOverlays);
     document.getElementById("save-prefs-btn").addEventListener("click", savePreferences);
     document.getElementById("delete-data-btn").addEventListener("click", async () => {
       if (!window.confirm(t("deleteConfirm"))) return;
@@ -1050,41 +1166,37 @@
       state.bookmarks = [];
       state.tracksProgress = {};
       await triggerSignOut();
-      document.getElementById("prefs-modal").classList.add("hidden");
+      closeAllOverlays();
     });
 
-    document.getElementById("close-local-auth").addEventListener("click", () => {
-      document.getElementById("local-auth-modal").classList.add("hidden");
-    });
+    document.getElementById("close-local-auth").addEventListener("click", closeAllOverlays);
     document.getElementById("local-auth-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = document.getElementById("local-name-input").value.trim();
       const email = document.getElementById("local-email-input").value.trim();
       if (!name) return;
-      // Non-ASCII safe deterministic/unique UID (never collapses Indic names to "user")
       const asciiSlug = (email || name).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
       const uniqueSuffix = Math.random().toString(36).slice(2, 8);
-      const uid = asciiSlug ? `${asciiSlug}_${uniqueSuffix}` : `seeker_${uniqueSuffix}`;
+      const uid = asciiSlug ? `${asciiSlug}_${uniqueSuffix}` : `friend_${uniqueSuffix}`;
       state.localUser = { uid, firstName: name, email };
       saveLocalState();
-      document.getElementById("local-auth-modal").classList.add("hidden");
+      closeAllOverlays();
       await fetchMe();
       if (!state.prefs.onboarded) openPrefsModal();
     });
 
     document.getElementById("open-waitlist-btn").addEventListener("click", () => {
+      closeAllOverlays();
       document.getElementById("waitlist-modal").classList.remove("hidden");
     });
-    document.getElementById("close-waitlist").addEventListener("click", () => {
-      document.getElementById("waitlist-modal").classList.add("hidden");
-    });
+    document.getElementById("close-waitlist").addEventListener("click", closeAllOverlays);
     document.getElementById("waitlist-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = document.getElementById("waitlist-email-input").value.trim();
       if (!email) return;
       await sendFeedback("waitlist", "", email);
       document.getElementById("waitlist-email-input").value = "";
-      document.getElementById("waitlist-modal").classList.add("hidden");
+      closeAllOverlays();
     });
 
     await Promise.all([fetchConfig(), fetchTracks()]);
@@ -1094,7 +1206,7 @@
     }
 
     if (params.get("verse")) {
-      await openVerseDrawer(params.get("verse"), false, false);
+      await openVerseDrawer(params.get("verse"), false, true);
     }
     if (params.get("ask")) {
       sendQuestion(params.get("ask"));

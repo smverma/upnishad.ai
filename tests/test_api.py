@@ -209,3 +209,20 @@ def test_indic_user_name_fair_quota_429_and_feedback(tmp_path):
     assert fb.status_code == 200
     assert fb.json()["recorded"] is True
 
+    # 6. Google profile picture returned in /api/me when authenticated with photo URL
+    from app.auth import AuthUser, get_optional_user
+
+    app.dependency_overrides[get_optional_user] = lambda: AuthUser(
+        uid="google_uid_42",
+        first_name="Saurabh",
+        email="saurabh@gmail.com",
+        picture="https://lh3.googleusercontent.com/a/example-photo",
+    )
+    try:
+        gme = client.get("/api/me?hour=9")
+        assert gme.status_code == 200
+        assert gme.json()["user"]["picture"] == "https://lh3.googleusercontent.com/a/example-photo"
+    finally:
+        app.dependency_overrides.pop(get_optional_user, None)
+
+

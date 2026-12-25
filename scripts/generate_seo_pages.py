@@ -89,10 +89,10 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
     cross_html = ""
     if valid_cross:
         items = "".join(
-            f"<li><a href='{slugify(cv['id'])}.html'><strong>{escape(cv['id'])}</strong> — {escape(cv['ref_display'])}</a>: {escape(word_truncate(cv['en'], 125))}</li>"
+            f"<li><a href='{slugify(cv['id'])}.html'><strong>{escape(cv['ref_display'])}</strong></a><span>{escape(word_truncate(cv['en'], 125))}</span></li>"
             for cv in valid_cross
         )
-        cross_html = f"<section class='card'><h2>Gita ↔ Upanishad Cross-References</h2><ul>{items}</ul></section>"
+        cross_html = f"<details class='card accordion'><summary>Related Verses ({len(valid_cross)})</summary><ul class='cross-list'>{items}</ul></details>"
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -110,48 +110,62 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
   <meta name="twitter:title" content="{escape(title)}" />
   <meta name="twitter:description" content="{escape(desc)}" />
   <script type="application/ld+json">{json_ld}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,400&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
-    body {{ font-family: system-ui, -apple-system, sans-serif; background:#0c0d12; color:#eceef4; margin:0; padding:24px 16px; line-height:1.65; }}
-    .wrap {{ max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }}
-    .nav {{ display:flex; justify-content:space-between; align-items:center; font-size:0.9rem; gap:12px; flex-wrap:wrap; }}
-    a {{ color:#ffd08a; text-decoration:none; }} a:hover {{ text-decoration:underline; }}
-    .card {{ background:#14161f; border:1px solid rgba(255,255,255,0.1); border-radius:14px; padding:20px; }}
-    .sanskrit {{ font-size:1.2rem; border-left:3px solid #f6a64d; padding:12px 14px; background:#0c0d12; border-radius:8px; white-space:pre-line; }}
-    .iast {{ font-style:italic; color:#9aa2b6; white-space:pre-line; margin-top:10px; }}
-    .lang-box {{ margin-top:12px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08); }}
-    .lang-box h3 {{ font-size:0.85rem; color:#f6a64d; margin:0 0 4px; }}
-    .actions {{ display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; align-items:center; }}
-    .cta {{ display:inline-block; background:#f6a64d; color:#17130d; font-weight:600; padding:10px 16px; border-radius:10px; }}
-    .cta-ghost {{ display:inline-block; background:#1b1e2a; color:#eceef4; border:1px solid rgba(255,255,255,0.14); padding:9px 13px; border-radius:10px; font-size:0.88rem; }}
-    .lang-pills {{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; font-size:0.82rem; }}
-    footer {{ text-align:center; font-size:0.8rem; color:#9aa2b6; }}
+    body {{ font-family:'Plus Jakarta Sans','Noto Sans Devanagari','Noto Sans Gujarati',system-ui,sans-serif; background:#f8f5ef; color:#1f1a15; margin:0; padding:24px 18px 44px; line-height:1.68; }}
+    .wrap {{ max-width:720px; margin:0 auto; display:flex; flex-direction:column; gap:20px; }}
+    .nav {{ display:flex; justify-content:space-between; align-items:center; font-size:0.88rem; gap:12px; flex-wrap:wrap; }}
+    a {{ color:#b85d19; text-decoration:none; font-weight:500; }} a:hover {{ text-decoration:underline; }}
+    .card {{ background:#ffffff; border:1px solid rgba(42,32,20,0.09); border-radius:16px; padding:24px 26px; box-shadow:0 1px 3px rgba(32,24,14,0.04),0 6px 20px rgba(32,24,14,0.03); }}
+    h1 {{ font-family:'Lora',Georgia,serif; font-size:1.55rem; font-weight:600; margin:0 0 14px; color:#1f1a15; line-height:1.3; }}
+    .meaning-lead {{ font-family:'Lora',Georgia,serif; font-size:1.12rem; color:#1f1a15; margin:0 0 18px; }}
+    .sanskrit {{ font-size:1.12rem; border-left:3px solid #b85d19; padding:14px 16px; background:#f8f5ef; border-radius:0 10px 10px 0; white-space:pre-line; }}
+    .iast {{ font-style:italic; color:#6f655a; white-space:pre-line; margin-top:10px; font-size:0.92rem; }}
+    .lang-box {{ margin-top:14px; padding-top:14px; border-top:1px solid rgba(42,32,20,0.08); }}
+    .lang-box h3 {{ font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; color:#b85d19; margin:0 0 4px; }}
+    .lang-box p {{ margin:0; color:#3d342b; }}
+    .actions {{ display:flex; flex-wrap:wrap; gap:10px; margin-top:22px; align-items:center; }}
+    .cta {{ display:inline-block; background:#b85d19; color:#fffaf3; font-weight:600; padding:10px 18px; border-radius:12px; font-size:0.9rem; }}
+    .cta:hover {{ background:#9a4b11; text-decoration:none; }}
+    .cta-ghost {{ display:inline-block; background:#f2ece1; color:#3d342b; border:1px solid rgba(42,32,20,0.09); padding:9px 15px; border-radius:12px; font-size:0.88rem; }}
+    .cta-ghost:hover {{ background:#ebe2d3; text-decoration:none; }}
+    .lang-pills {{ display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; font-size:0.84rem; color:#6f655a; }}
+    .accordion summary {{ cursor:pointer; font-weight:600; font-size:0.95rem; color:#3d342b; list-style:none; display:flex; justify-content:space-between; }}
+    .accordion summary::-webkit-details-marker {{ display:none; }}
+    .accordion summary::after {{ content:"+"; color:#6f655a; }}
+    .accordion[open] summary::after {{ content:"−"; }}
+    .cross-list {{ list-style:none; padding:0; margin:14px 0 0; display:flex; flex-direction:column; gap:10px; }}
+    .cross-list li {{ display:flex; flex-direction:column; gap:2px; padding:10px 12px; background:#f8f5ef; border-radius:10px; font-size:0.88rem; color:#5a5046; }}
+    footer {{ text-align:center; font-size:0.82rem; color:#6f655a; margin-top:8px; }}
   </style>
 </head>
 <body>
   <div class="wrap">
     <nav class="nav">
-      <a href="../index.html">← Upnishad.ai Study Companion</a>
-      <a href="index.html">Explore All Verses</a>
+      <a href="../index.html">← Upnishad.ai</a>
+      <a href="index.html">Browse all verses</a>
     </nav>
     <article class="card">
       <h1>{escape(v['ref_display'])}</h1>
+      <p class="meaning-lead">{escape(v['en'])}</p>
       <div class="sanskrit">{escape(v['sanskrit'])}</div>
       <div class="iast">{escape(v['iast'])}</div>
-      <div class="lang-box"><h3>English</h3><p>{escape(v['en'])}</p></div>
       {''.join(reg_blocks)}
       <div class="actions">
-        <a class="cta" href="{deep_url_en}">Ask a Deep Dive Question About {escape(v['id'])} →</a>
+        <a class="cta" href="{deep_url_en}">Ask about this verse →</a>
         <a class="cta-ghost" href="{wa_url}" target="_blank" rel="noopener">Share on WhatsApp</a>
       </div>
       <div class="lang-pills">
-        <span>Study in:</span>
+        <span>Open in:</span>
         <a href="{deep_url_hi}">हिन्दी</a> ·
         <a href="{deep_url_mr}">मराठी</a> ·
         <a href="{deep_url_gu}">ગુજરાતી</a>
       </div>
     </article>
     {cross_html}
-    <footer>Upnishad.ai — Citation-Verified Vedanta Study Companion (AI as Lamp, Not Guru)</footer>
+    <footer>Upnishad.ai — Educational study tool grounded in primary Sanskrit texts</footer>
   </div>
 </body>
 </html>
@@ -212,8 +226,13 @@ def generate(limit: int = 120) -> int:
         cross = corpus.get_verses_by_ids(v.get("cross_links", []))
         slug = slugify(v["id"])
         (OUT_DIR / f"{slug}.html").write_text(render_verse_page(v, cross, rendered_set), encoding="utf-8")
+        book_key = v.get("text_key") or ("gita" if v["id"].startswith("BG") else v["id"].split()[0].lower())
+        preview = word_truncate(v.get("en", ""), 125)
+        search_blob = f"{v['id']} {v['ref_display']} {preview}".lower()
         index_items.append(
-            f"<li><a href='{slug}.html'><strong>{escape(v['id'])}</strong> — {escape(v['ref_display'])}</a></li>"
+            f"<a class='verse-item' data-book='{escape(book_key)}' data-q='{escape(search_blob)}' href='{slug}.html'>"
+            f"<div class='v-head'><strong>{escape(v['ref_display'])}</strong><span>{escape(v['id'])}</span></div>"
+            f"<p>{escape(preview)}</p></a>"
         )
         sitemap_urls.append(f"{SITE_URL}/verses/{slug}.html")
 
@@ -222,24 +241,75 @@ def generate(limit: int = 120) -> int:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Upnishad.ai — Verified Bhagavad Gita &amp; Upanishad Verse Index</title>
-  <meta name="description" content="Browse citation-verified Sanskrit verses from Isha, Mandukya, Katha Upanishads and the Bhagavad Gita in English, Hindi, Marathi, and Gujarati." />
+  <title>Browse Verses — Upnishad.ai</title>
+  <meta name="description" content="Explore plain-language meanings and verified Sanskrit verses from the Bhagavad Gita and Isha, Katha, and Mandukya Upanishads." />
   <link rel="canonical" href="{SITE_URL}/verses/index.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
-    body {{ font-family: system-ui, sans-serif; background:#0c0d12; color:#eceef4; margin:0; padding:24px 16px; }}
-    .wrap {{ max-width:860px; margin:0 auto; }}
-    a {{ color:#ffd08a; text-decoration:none; }} a:hover {{ text-decoration:underline; }}
-    ul {{ columns:2; column-gap:24px; padding-left:18px; line-height:1.9; }}
-    @media (max-width:640px) {{ ul {{ columns:1; }} }}
+    body {{ font-family:'Plus Jakarta Sans',system-ui,sans-serif; background:#f8f5ef; color:#1f1a15; margin:0; padding:24px 18px 48px; line-height:1.6; }}
+    .wrap {{ max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }}
+    a {{ color:#b85d19; text-decoration:none; }} a:hover {{ text-decoration:underline; }}
+    h1 {{ font-family:'Lora',Georgia,serif; font-size:1.75rem; margin:0; }}
+    .sub {{ color:#6f655a; margin:4px 0 0; font-size:0.95rem; }}
+    .controls {{ display:flex; flex-direction:column; gap:10px; }}
+    .search {{ width:100%; box-sizing:border-box; padding:12px 16px; border-radius:14px; border:1px solid rgba(42,32,20,0.12); background:#fff; font-family:inherit; font-size:0.95rem; color:#1f1a15; }}
+    .search:focus {{ outline:none; border-color:#b85d19; }}
+    .pills {{ display:flex; flex-wrap:wrap; gap:8px; }}
+    .pill {{ background:#fff; border:1px solid rgba(42,32,20,0.1); border-radius:999px; padding:6px 14px; font-family:inherit; font-size:0.84rem; color:#4b4137; cursor:pointer; }}
+    .pill.active {{ background:#b85d19; color:#fffaf3; border-color:#b85d19; font-weight:600; }}
+    .grid {{ display:grid; grid-template-columns:1fr; gap:10px; }}
+    .verse-item {{ display:block; background:#fff; border:1px solid rgba(42,32,20,0.08); border-radius:14px; padding:15px 18px; color:#1f1a15; transition:border-color 0.15s ease; }}
+    .verse-item:hover {{ border-color:rgba(184,93,25,0.4); text-decoration:none; }}
+    .v-head {{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:4px; }}
+    .v-head strong {{ font-family:'Lora',Georgia,serif; font-size:1rem; color:#1f1a15; }}
+    .v-head span {{ font-size:0.78rem; color:#b85d19; font-weight:600; }}
+    .verse-item p {{ margin:0; font-size:0.88rem; color:#5e5449; }}
+    .hidden {{ display:none !important; }}
   </style>
 </head>
 <body>
   <div class="wrap">
-    <p><a href="../index.html">← Back to Upnishad.ai Study Companion</a></p>
-    <h1>Verified Scripture Index ({len(index_items)} Verses)</h1>
-    <p>Every verse is pre-rendered with verified Devanagari, IAST, English/Hindi/Marathi/Gujarati meanings, and Gita ↔ Upanishad cross-links.</p>
-    <ul>{''.join(index_items)}</ul>
+    <div><a href="../index.html">← Back to Upnishad.ai</a></div>
+    <div>
+      <h1>Browse Verses</h1>
+      <p class="sub">Read plain-language meanings and original Sanskrit from the Bhagavad Gita &amp; Upanishads.</p>
+    </div>
+    <div class="controls">
+      <input id="v-search" class="search" type="search" placeholder="Search by topic or keyword (e.g., mind, peace, duty, fear)..." />
+      <div class="pills" role="group" aria-label="Filter by text">
+        <button class="pill active" data-filter="all" type="button">All ({len(index_items)})</button>
+        <button class="pill" data-filter="gita" type="button">Bhagavad Gita</button>
+        <button class="pill" data-filter="isha" type="button">Isha Upanishad</button>
+        <button class="pill" data-filter="katha" type="button">Katha Upanishad</button>
+        <button class="pill" data-filter="mandukya" type="button">Mandukya Upanishad</button>
+      </div>
+    </div>
+    <div id="v-grid" class="grid">{''.join(index_items)}</div>
   </div>
+  <script>
+    (() => {{
+      let activeBook = "all";
+      const search = document.getElementById("v-search");
+      const items = Array.from(document.querySelectorAll(".verse-item"));
+      const pills = Array.from(document.querySelectorAll(".pill"));
+      function apply() {{
+        const q = (search.value || "").trim().toLowerCase();
+        items.forEach((el) => {{
+          const bookOk = activeBook === "all" || el.dataset.book === activeBook;
+          const qOk = !q || (el.dataset.q || "").includes(q);
+          el.classList.toggle("hidden", !(bookOk && qOk));
+        }});
+      }}
+      search.addEventListener("input", apply);
+      pills.forEach((p) => p.addEventListener("click", () => {{
+        activeBook = p.dataset.filter;
+        pills.forEach((x) => x.classList.toggle("active", x === p));
+        apply();
+      }}));
+    }})();
+  </script>
 </body>
 </html>
 """
