@@ -1083,6 +1083,8 @@
 
     document.getElementById("track-title").textContent = track.title[lang] || track.title.en;
     document.getElementById("track-pct").textContent = `${completed.length}/7 ${t("completedWord")}`;
+    const hubPathSub = document.getElementById("hub-path-sub");
+    if (hubPathSub) hubPathSub.textContent = `${completed.length}/7 ${t("completedWord")}`;
 
     // Render 7-step horizontal milestone stepper
     const stepper = document.getElementById("path-stepper");
@@ -1583,6 +1585,41 @@
   document.addEventListener("DOMContentLoaded", async () => {
     loadLocalState();
     initHeroBackdropRotation();
+
+    // Mobile Tabbed App Shell & Desktop Smooth Jump Controller
+    const setActiveTab = (tabName, scrollDesktop = true) => {
+      const valid = ["home", "path", "whatsapp", "feedback"].includes(tabName) ? tabName : "home";
+      document.body.setAttribute("data-active-tab", valid);
+      document.querySelectorAll("#mobile-bottom-nav .bnav-btn").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-nav-tab") === valid);
+      });
+      if (window.innerWidth <= 880) {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      } else if (scrollDesktop) {
+        const map = {
+          home: null,
+          path: "path-section",
+          whatsapp: "whatsapp-section",
+          feedback: "feedback-section",
+        };
+        const targetId = map[valid];
+        if (targetId) {
+          const el = document.getElementById(targetId);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }
+    };
+    setActiveTab("home", false);
+    document.querySelectorAll("[data-nav-tab]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        const tab = el.getAttribute("data-nav-tab");
+        if (!tab) return;
+        e.preventDefault();
+        setActiveTab(tab, true);
+      });
+    });
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "deep" || params.get("mode") === "deep_dive") state.prefs.depth = "deep";

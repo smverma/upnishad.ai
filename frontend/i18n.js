@@ -115,7 +115,18 @@ window.UPNISHAD_I18N = {
     waUnsubHint: "Reply STOP or tap link to unsubscribe",
     waFooterLink: "6 AM WhatsApp",
     waSubscribedMsg: "Subscribed! Daily 6:00 AM IST shloka set for {phone}.",
-    waUnsubLinkLabel: "Unsubscribe link"
+    waUnsubLinkLabel: "Unsubscribe link",
+    hubPathTitle: "7-Step Path",
+    hubWaTitle: "6 AM WhatsApp",
+    hubWaSub: "Daily Shloka",
+    hubVersesTitle: "120 Verses",
+    hubVersesSub: "Browse & Search",
+    hubFeedbackTitle: "Rate & Contact",
+    hubFeedbackSub: "Share Ideas",
+    navHome: "Home",
+    navPath: "7-Step",
+    navWa: "6 AM",
+    navFeedback: "Contact"
   },
   hi: {
     siteOneLiner: "जीवन के प्रश्न पूछें और भगवद्गीता व उपनिषदों का प्रामाणिक ज्ञान सरल भाषा में समझें — संस्कृत ज्ञान जरूरी नहीं।",
@@ -230,7 +241,18 @@ window.UPNISHAD_I18N = {
     waUnsubHint: "कभी भी STOP लिखें या लिंक से बंद करें",
     waFooterLink: "सुबह 6 बजे WhatsApp",
     waSubscribedMsg: "सदस्यता सफल! {phone} पर प्रतिदिन सुबह 6:00 बजे श्लोक निर्धारित है।",
-    waUnsubLinkLabel: "अनसब्सक्राइब लिंक"
+    waUnsubLinkLabel: "अनसब्सक्राइब लिंक",
+    hubPathTitle: "7-चरण पाठ",
+    hubWaTitle: "सुबह 6 बजे WhatsApp",
+    hubWaSub: "दैनिक श्लोक",
+    hubVersesTitle: "120 श्लोक",
+    hubVersesSub: "खोजें और पढ़ें",
+    hubFeedbackTitle: "रेटिंग व संपर्क",
+    hubFeedbackSub: "सुझाव भेजें",
+    navHome: "होम",
+    navPath: "7-चरण",
+    navWa: "6 AM",
+    navFeedback: "संपर्क"
   },
   mr: {
     siteOneLiner: "जीवनातील प्रश्न विचारा आणि भगवद्गीता व उपनिषदांचे प्रामाणिक ज्ञान सोप्या भाषेत जाणून घ्या — संस्कृत ज्ञानाची गरज नाही.",
@@ -345,7 +367,18 @@ window.UPNISHAD_I18N = {
     waUnsubHint: "कधीही STOP पाठवा किंवा लिंकने बंद करा",
     waFooterLink: "सकाळी ६ वा. WhatsApp",
     waSubscribedMsg: "नोंदणी झाली! {phone} साठी दररोज सकाळी ६:०० वा. श्लोक सेट झाला आहे.",
-    waUnsubLinkLabel: "अनसब्सक्राइब लिंक"
+    waUnsubLinkLabel: "अनसब्सक्राइब लिंक",
+    hubPathTitle: "७-टप्पे अभ्यास",
+    hubWaTitle: "सकाळी ६ वा. WhatsApp",
+    hubWaSub: "दैनिक श्लोक",
+    hubVersesTitle: "१२० श्लोक",
+    hubVersesSub: "शोधा व वाचा",
+    hubFeedbackTitle: "रेटिंग व संपर्क",
+    hubFeedbackSub: "सूचना पाठवा",
+    navHome: "मुख्य",
+    navPath: "७-टप्पे",
+    navWa: "६ AM",
+    navFeedback: "संपर्क"
   },
   gu: {
     siteOneLiner: "જીવનના પ્રશ્નો પૂછો અને ભગવદ્ગીતા તથા ઉપનિષદોનું પ્રામાણિક જ્ઞાન સરળ ભાષામાં સમજો — સંસ્કૃત જ્ઞાન જરૂરી નથી.",
@@ -460,6 +493,17 @@ window.UPNISHAD_I18N = {
     waUnsubHint: "ગમે ત્યારે STOP લખો અથવા લિંકથી બંધ કરો",
     waFooterLink: "સવારે ૬ વા. WhatsApp",
     waSubscribedMsg: "સબસ્ક્રાઇબ થઈ ગયું! {phone} માટે દરરોજ સવારે ૬:૦૦ વાગ્યે શ્લોક સેટ થયો છે.",
-    waUnsubLinkLabel: "અનસબસ્ક્રાઇબ લિંક"
+    waUnsubLinkLabel: "અનસબસ્ક્રાઇબ લિંક",
+    hubPathTitle: "૭-પગલાં અભ્યાસ",
+    hubWaTitle: "સવારે ૬ વા. WhatsApp",
+    hubWaSub: "દૈનિક શ્લોક",
+    hubVersesTitle: "૧૨૦ શ્લોકો",
+    hubVersesSub: "શોધો અને વાંચો",
+    hubFeedbackTitle: "રેટિંગ અને સંપર્ક",
+    hubFeedbackSub: "સૂચન મોકલો",
+    navHome: "હોમ",
+    navPath: "૭-પગલાં",
+    navWa: "૬ AM",
+    navFeedback: "સંપર્ક"
   }
 };

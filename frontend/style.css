@@ -1823,64 +1823,379 @@ a:hover {
   color: var(--success);
 }
 
-/* Responsive Breakpoints */
+/* ================================================================
+   Upfront Quick-Option Hub (All Features Visible Immediately)
+   ================================================================ */
+.quick-hub {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hub-tile {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-family: inherit;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+}
+
+.hub-tile:hover {
+  border-color: var(--border-strong);
+  background: #fffdfb;
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.hub-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hub-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hub-text strong {
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-sub {
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Compact 2-Column Utility Row on Desktop (Cuts Vertical Scroll Nearly in Half) */
+.utility-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.utility-two-col .wa-subscribe-card {
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 16px;
+  padding: 20px;
+  align-items: start;
+}
+
+.utility-two-col .wa-card-preview {
+  width: 128px;
+  height: 128px;
+}
+
+.utility-two-col .contact-card {
+  grid-template-columns: 1fr;
+  gap: 14px;
+  padding: 20px 22px;
+}
+
+.utility-two-col .contact-title {
+  font-size: 1.12rem;
+}
+
+.utility-two-col .contact-desc {
+  font-size: 0.85rem;
+}
+
+/* Mobile App-Style Fixed Bottom Navigation Bar (Hidden on Desktop) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+/* ================================================================
+   Responsive Breakpoints (Zero-Endless-Scroll Mobile App Shell)
+   ================================================================ */
 @media (max-width: 880px) {
-  .hero-band {
-    padding: 22px 18px 28px;
+  body {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
+
+  .page-shell {
+    padding: 0 14px 20px;
+  }
+
+  .topbar {
+    padding: 10px 0;
+  }
+
+  .main-flow {
+    gap: 14px;
+  }
+
+  /* Show ONLY the active tab view on mobile — zero endless scrolling! */
+  [data-mobile-view] {
+    display: none !important;
+  }
+
+  body[data-active-tab="home"] [data-mobile-view="home"]:not(.hidden) {
+    display: block !important;
+  }
+  body[data-active-tab="home"] #quick-hub[data-mobile-view="home"] {
+    display: grid !important;
+  }
+  body[data-active-tab="home"] #conversation-section[data-mobile-view="home"]:not(.hidden) {
+    display: flex !important;
+  }
+  body[data-active-tab="path"] [data-mobile-view="path"] {
+    display: flex !important;
+  }
+  body[data-active-tab="whatsapp"] [data-mobile-view="whatsapp"] {
+    display: grid !important;
+  }
+  body[data-active-tab="feedback"] section[data-mobile-view="feedback"] {
+    display: grid !important;
+  }
+  body[data-active-tab="feedback"] footer[data-mobile-view="feedback"] {
+    display: flex !important;
+    margin-top: 16px;
+  }
+
+  .utility-two-col {
+    display: contents;
+  }
+
+  /* Compact, Punchy Mobile Hero — Fits Everything Above the Fold! */
+  .hero-band {
+    padding: 15px 14px 16px;
+    border-radius: 18px;
+  }
+
   .hero-inner {
     grid-template-columns: 1fr;
-    gap: 16px;
+    gap: 11px;
   }
+
   .hero-left {
     display: contents;
   }
+
   .hero-greeting-row {
     order: 1;
+    gap: 10px;
   }
+
+  .hero-title {
+    font-size: 1.28rem;
+    line-height: 1.22;
+  }
+
+  .hero-oneliner {
+    margin-top: 3px;
+    font-size: 0.82rem;
+    line-height: 1.4;
+  }
+
   .hero-shloka-card {
     order: 2;
-    padding: 16px 18px;
+    padding: 12px 14px;
+    gap: 6px;
+    border-radius: 14px;
   }
+
+  .daily-meaning {
+    font-size: 0.89rem;
+    line-height: 1.44;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .daily-sanskrit-preview {
+    font-size: 0.8rem;
+    padding: 5px 9px;
+    -webkit-line-clamp: 1;
+  }
+
+  .shloka-actions {
+    padding-top: 2px;
+  }
+
   .ask-card {
     order: 3;
+    padding: 6px 8px 6px 12px;
+    border-radius: 14px;
   }
+
+  .ask-form input {
+    font-size: 0.92rem;
+    padding: 7px 2px;
+  }
+
+  .ask-toolbar {
+    padding-top: 5px;
+    margin-top: 3px;
+  }
+
+  /* Single-row horizontal scroll starter chips (never stack 3 lines tall!) */
   .starter-chips {
     order: 4;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
   }
-  .contact-card,
-  .wa-subscribe-card {
+
+  .starter-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chip-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 0.77rem;
+    padding: 5px 11px;
+  }
+
+  .hero-pause-btn {
+    top: 10px;
+    right: 10px;
+    bottom: auto;
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Upfront 2x2 Quick Feature Hub Right on First Mobile Screen */
+  .quick-hub {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .hub-tile {
+    padding: 10px 11px;
+    gap: 9px;
+    border-radius: 13px;
+  }
+
+  .hub-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 0.95rem;
+  }
+
+  .hub-text strong {
+    font-size: 0.82rem;
+  }
+
+  .hub-sub {
+    font-size: 0.71rem;
+  }
+
+  /* Dedicated Clean Mobile Tab Screens */
+  .utility-two-col .wa-subscribe-card,
+  .utility-two-col .contact-card {
     grid-template-columns: 1fr;
-    gap: 18px;
-    padding: 20px 18px;
+    gap: 14px;
+    padding: 18px 16px;
   }
-  .wa-card-preview {
-    width: 100%;
-    max-width: 260px;
-    height: auto;
-    aspect-ratio: 1 / 1;
+
+  .utility-two-col .wa-card-preview {
+    width: 180px;
+    height: 180px;
     margin: 0 auto;
   }
+
   .admin-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
   .guided-path-card {
-    padding: 20px 18px;
+    padding: 18px 16px;
+    gap: 16px;
   }
+
   .path-stepper {
-    grid-template-columns: repeat(7, minmax(64px, 1fr));
+    grid-template-columns: repeat(7, minmax(60px, 1fr));
     overflow-x: auto;
     padding-bottom: 6px;
   }
+
   .path-stepper::before {
     display: none;
+  }
+
+  /* Sleek Fixed Bottom App Bar */
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: rgba(255, 252, 247, 0.96);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 18px rgba(32, 24, 14, 0.06);
+  }
+
+  .bnav-btn {
+    background: transparent;
+    border: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+    border-radius: 10px;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+
+  .bnav-icon {
+    font-size: 1.08rem;
+    line-height: 1.1;
+  }
+
+  .bnav-btn.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 700;
+  }
+
+  .toast {
+    bottom: 78px;
   }
 }
 
 @media (max-width: 600px) {
-  .page-shell {
-    padding: 0 14px 36px;
-  }
   .grid-4 {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1890,10 +2205,8 @@ a:hover {
   .hide-xs {
     display: none;
   }
-  .ask-form input {
-    font-size: 0.94rem;
-  }
   .primary-btn {
-    padding: 9px 15px;
+    padding: 8px 14px;
+    font-size: 0.85rem;
   }
 }
