@@ -309,42 +309,20 @@ def build_daily_whatsapp_payload(
     base_url: str,
     today_iso: str,
 ) -> Dict[str, str]:
-    """Builds the daily 6:00 AM WhatsApp heritage image + clean polite link caption (no verbose text dump)."""
+    """Builds the daily 6:00 AM WhatsApp heritage image + ultra-compact polite 3-line caption."""
     base = base_url.rstrip("/")
-    vid_q = quote(verse["id"])
     tok_q = quote(unsubscribe_token)
-    visit_url = f"{base}/?verse={vid_q}&lang={lang}"
+    visit_url = base
     unsub_url = f"{base}/api/whatsapp/unsubscribe?token={tok_q}"
     media_url = f"{base}/api/daily-card.png?lang={lang}&focus={quote(focus)}&date={today_iso}"
 
-    greetings = {
-        "en": "ॐ Suprabhatam! Wishing you a calm & blessed morning 🙏",
-        "hi": "ॐ सुप्रभात! आपका दिन शुभ और शांतिपूर्ण हो 🙏",
-        "mr": "ॐ शुभ सकाळ! तुमचा दिवस आनंददायी व शांत जावो 🙏",
-        "gu": "ॐ સુપ્રભાત! તમારો દિવસ શુભ અને શાંતિમય રહે 🙏",
+    lines_by_lang = {
+        "en": (f"ॐ Suprabhatam 🙏\nGitaSaar: {visit_url}\n(Reply STOP anytime)"),
+        "hi": (f"ॐ सुप्रभात 🙏\nगीतासार: {visit_url}\n(बंद करने के लिए STOP लिखें)"),
+        "mr": (f"ॐ शुभ सकाळ 🙏\nगीतासार: {visit_url}\n(बंद करण्यासाठी STOP पाठवा)"),
+        "gu": (f"ॐ સુપ્રભાત 🙏\nગીતાસાર: {visit_url}\n(બંધ કરવા STOP લખો)"),
     }
-    explore_lbls = {
-        "en": "Read deeper explanation & ask GitaSaar:",
-        "hi": "विस्तृत व्याख्या पढ़ें और गीतासार पर पूछें:",
-        "mr": "सखोल अर्थ वाचा व गीतासार वर विचारा:",
-        "gu": "ઊંડી સમજૂતી વાંચો અને ગીતાસાર પર પૂછો:",
-    }
-    unsub_lbls = {
-        "en": "Reply STOP or unsubscribe:",
-        "hi": "बंद करने के लिए STOP लिखें:",
-        "mr": "बंद करण्यासाठी STOP पाठवा:",
-        "gu": "બંધ કરવા STOP લખો:",
-    }
-
-    greeting = greetings.get(lang, greetings["en"])
-    visit_lbl = explore_lbls.get(lang, explore_lbls["en"])
-    unsub_lbl = unsub_lbls.get(lang, unsub_lbls["en"])
-
-    caption = (
-        f"{greeting}\n\n"
-        f"✨ {visit_lbl}\n{visit_url}\n\n"
-        f"{unsub_lbl} {unsub_url}"
-    )
+    caption = lines_by_lang.get(lang, lines_by_lang["en"])
     return {"caption": caption, "media_url": media_url, "visit_url": visit_url, "unsub_url": unsub_url}
 
 

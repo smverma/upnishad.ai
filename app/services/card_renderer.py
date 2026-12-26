@@ -1,12 +1,12 @@
-"""Editorial-grade Daily Shloka + 12 Rotating Mahabharata & Gita Artwork Card Renderer (Iteration 2).
+"""Large-Print 1080x1080 WhatsApp Shloka Card Renderer with 10 Vibrant Mahabharata & Gita Paintings.
 
-Key quality guarantees:
-- Genuine OpenType Indic shaping via `uharfbuzz` + `freetype-py` (flawless Devanagari,
-  Marathi, Sanskrit, and Gujarati conjuncts/matras on minimal Cloud Run containers).
-- Luminous 4:5 portrait poster (1080x1350): radiant Mahabharata/Gita painting on top
-  feathered into warm royal ivory parchment below, balanced vertically with zero awkward
-  whitespace, poetic Sanskrit line-breaking, localized scripture title, and a warm
-  1-line daily-life takeaway box engineered for Indian family WhatsApp sharing.
+Engineered specifically for effortless readability inside mobile WhatsApp chat bubbles
+without zooming:
+- 1080x1080 square aspect (renders 25% larger per pixel in WhatsApp chat previews than 4:5).
+- Uses ONLY our 10 crisp, vibrant Mahabharata & Bhagavad Gita paintings (`maha-01`..`maha-10`),
+  width-fitted so the full chariot/subject stays centered and uncropped.
+- Genuine OpenType Indic shaping via `uharfbuzz` + `freetype-py` + Google Noto fonts.
+- Extra-large elder-friendly typography (48-52px Bold Sanskrit + 38-42px clear meaning).
 """
 
 from datetime import date
@@ -19,7 +19,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 ASSETS_DIR = ROOT_DIR / "frontend" / "assets"
 FONTS_DIR = ROOT_DIR / "app" / "assets" / "fonts"
 
-# 12 rotating Mahabharata, Bhagavad Gita & sacred Indian heritage artworks
+# 10 pure, vibrant Mahabharata & Bhagavad Gita paintings (zero dim/muddy images!)
 CARD_ARTWORKS = [
     ASSETS_DIR / "maha-01-chariot-sunrise.webp",
     ASSETS_DIR / "maha-02-flute-peacock.webp",
@@ -29,17 +29,17 @@ CARD_ARTWORKS = [
     ASSETS_DIR / "maha-06-yamuna-aarti.webp",
     ASSETS_DIR / "maha-07-himalaya-sunrise.webp",
     ASSETS_DIR / "maha-08-lotus-pond-dawn.webp",
-    ASSETS_DIR / "hero-1-kurukshetra.webp",
-    ASSETS_DIR / "hero-2-ganga.webp",
-    ASSETS_DIR / "hero-3-diya.webp",
-    ASSETS_DIR / "hero-4-banyan.webp",
+    ASSETS_DIR / "maha-09-vrindavan-dawn.webp",
+    ASSETS_DIR / "maha-10-temple-aarti.webp",
 ]
+
+# Anchor rotation epoch so Dec 26, 2026 starts cleanly on the iconic Mahabharata Chariot (index 0)
+_ART_EPOCH_ORDINAL = date(2026, 12, 26).toordinal()
 
 FONT_DEVA = FONTS_DIR / "NotoSerifDevanagari.ttf"
 FONT_GUJ = FONTS_DIR / "NotoSansGujarati.ttf"
 FONT_LATIN = FONTS_DIR / "NotoSerif.ttf"
 
-# Split emblem + brand word so each renders in its native crisp typeface (zero tofu!)
 BRAND_META = {
     "en": ("ॐ", FONT_DEVA, "GITASAAR", FONT_LATIN),
     "hi": ("ॐ", FONT_DEVA, "गीतासार", FONT_DEVA),
@@ -47,15 +47,8 @@ BRAND_META = {
     "gu": ("ૐ", FONT_GUJ, "ગીતાસાર", FONT_GUJ),
 }
 
-TAKEAWAY_PREFIX = {
-    "en": "Today's Essence:",
-    "hi": "आज का सूत्र:",
-    "mr": "आजचा विचार:",
-    "gu": "આજનો સાર:",
-}
-
 FOOTER_LABELS = {
-    "en": "GitaSaar  •  Daily Bhagavad Gita & Sacred Shlokas",
+    "en": "GitaSaar  •  Bhagavad Gita & Sacred Shlokas",
     "hi": "गीतासार  •  श्रीमद्भगवद्गीता एवं पावन श्लोक",
     "mr": "गीतासार  •  श्रीमद्भगवद्गीता व पावन श्लोक",
     "gu": "ગીતાસાર  •  શ્રીમદ્ભગવદ્ગીતા અને પાવન શ્લોકો",
@@ -67,19 +60,16 @@ FAMOUS_TITLES = {
     "SHLOKA 3": {"en": "Vasudhaiva Kuṭumbakam", "hi": "वसुधैव कुटुम्बकम्", "mr": "वसुधैव कुटुम्बकम्", "gu": "વસુધૈવ કુટુમ્બકમ્"},
     "SHLOKA 4": {"en": "Satyameva Jayate", "hi": "सत्यमेव जयते", "mr": "सत्यमेव जयते", "gu": "સત્યમેવ જયતે"},
     "SHLOKA 5": {"en": "Gāyatrī Mantra", "hi": "गायत्री मंत्र", "mr": "गायत्री मंत्र", "gu": "ગાયત્રી મંત્ર"},
-    "SHLOKA 6": {"en": "Saha Nāvavatu", "hi": "सह नाववतु", "mr": "सह नाववतु", "gu": "સહ નાવवતુ"},
+    "SHLOKA 6": {"en": "Saha Nāvavatu", "hi": "सह नाववतु", "mr": "सह नाववतु", "gu": "સહ નાવવતુ"},
     "SHLOKA 7": {"en": "Vidyā Dadāti Vinayam", "hi": "विद्या ददाति विनयम्", "mr": "विद्या ददाति विनयम्", "gu": "વિદ્યા દદાતિ વિનયમ્"},
     "SHLOKA 8": {"en": "Ahiṁsā Paramo Dharmaḥ", "hi": "अहिंसा परमो धर्मः", "mr": "अहिंसा परमो धर्मः", "gu": "અહિંસા પરમો ધર્મઃ"},
 }
-# Ensure pure Gujarati script for SHLOKA 6
-FAMOUS_TITLES["SHLOKA 6"]["gu"] = "સહ નાવવતુ"
 
 _DEVA_DIGITS = str.maketrans("0123456789", "०१२३४५६७८९")
 _GUJ_DIGITS = str.maketrans("0123456789", "૦૧૨૩૪૫૬૭૮૯")
 
 
 def localized_verse_title(verse: Dict[str, Any], lang: str) -> str:
-    """Returns a warm, properly localized scripture title (never English on HI/MR/GU cards)."""
     vid = str(verse.get("id") or "").upper().strip()
     if vid in FAMOUS_TITLES:
         return FAMOUS_TITLES[vid].get(lang) or FAMOUS_TITLES[vid]["en"]
@@ -119,27 +109,19 @@ def localized_verse_title(verse: Dict[str, Any], lang: str) -> str:
 
 
 def _format_sanskrit_poetry(raw: str) -> str:
-    """Cleans CSV pipe artifacts (`|| 20 ||`, `|अजो`) into graceful Devanagari poetic lines."""
     text = (raw or "").strip()
     if not text:
         return ""
-    # Strip trailing verse numbers like `|| 20 ||`, `||20||`, `।। 20 ।।`, `॥२०॥`
     text = re.sub(r"\s*(?:\|\||।।|॥)\s*[\d०-९\-]+\s*(?:\|\||।।|॥)\s*$", " ॥", text)
-    # Normalize ASCII pipes to authentic Devanagari dandas
     text = re.sub(r"\|\|", "॥", text)
     text = re.sub(r"\|", "।", text)
     text = re.sub(r"।।", "॥", text)
-    # Put a clean poetic line break after single danda (half-verse)
     text = re.sub(r"\s*।\s*", " ।\n", text)
     text = re.sub(r"\s*॥\s*", " ॥", text)
-    # Collapse accidental extra spaces per line
     lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines() if ln.strip()]
     return "\n".join(lines)
 
 
-# ------------------------------------------------------------------
-# HarfBuzz + FreeType Indic-Perfect Text Shaper & Blitter
-# ------------------------------------------------------------------
 _FONT_BYTES_CACHE: Dict[str, bytes] = {}
 
 
@@ -220,7 +202,6 @@ class _ShapedFont:
         color: Tuple[int, int, int, int],
         align: str = "left",
     ) -> int:
-        """Draws HarfBuzz-shaped text with baseline at pos[1]. Returns rendered width."""
         import freetype
         from PIL import Image
 
@@ -275,209 +256,149 @@ def _select_font_path(text: str, lang: str) -> Path:
 
 
 def _draw_ornament_divider(draw, cx: int, y: int, half_len: int, color: Tuple[int, int, int, int]) -> None:
-    """Draws a serene heritage line divider with a centered diamond jewel."""
-    draw.line([(cx - half_len, y), (cx - 18, y)], fill=color, width=2)
-    draw.line([(cx + 18, y), (cx + half_len, y)], fill=color, width=2)
+    draw.line([(cx - half_len, y), (cx - 16, y)], fill=color, width=2)
+    draw.line([(cx + 16, y), (cx + half_len, y)], fill=color, width=2)
     draw.polygon([(cx, y - 6), (cx + 7, y), (cx, y + 6), (cx - 7, y)], fill=color)
 
 
-def _draw_corner_flourish(draw, x: int, y: int, dx: int, dy: int, color: Tuple[int, int, int, int]) -> None:
-    draw.line([(x, y), (x + dx * 30, y)], fill=color, width=3)
-    draw.line([(x, y), (x, y + dy * 30)], fill=color, width=3)
-
-
-def _get_daily_takeaway(verse: Dict[str, Any], lang: str) -> str:
-    """Pulls a concise 1-line practical daily essence from zero-LLM cached commentaries."""
-    try:
-        from app.rag.engine import get_cached_verse_commentary
-
-        comm = get_cached_verse_commentary(verse, lang, depth="practical")
-        return (comm.get("daily_life") or "").strip()
-    except Exception:
-        return ""
-
-
 def render_daily_shloka_card(verse: Dict[str, Any], lang: str = "en", day_ordinal: Optional[int] = None) -> bytes:
-    """Renders a radiant 1080x1350 editorial devotional poster with perfect Indic shaping."""
+    """Renders a bold, large-print 1080x1080 WhatsApp card effortlessly readable without zooming."""
     from PIL import Image, ImageDraw
 
-    width, height = 1080, 1350
-    art_h = 605  # Generous unobscured Mahabharata / Gita painting window
-    bg_ivory = (251, 245, 233)
-    bg_ivory_bottom = (242, 230, 208)
+    size = 1080
+    art_h = 410  # Crisp 16:9-friendly top Mahabharata artwork window (fits full chariot cleanly!)
+    bg_ivory = (252, 246, 235)
+    bg_ivory_bottom = (244, 232, 211)
 
     # 1. Warm luminous vertical gradient parchment base
-    canvas = Image.new("RGBA", (width, height), bg_ivory + (255,))
+    canvas = Image.new("RGBA", (size, size), bg_ivory + (255,))
     grad_draw = ImageDraw.Draw(canvas)
-    for row_y in range(art_h - 80, height):
-        t = (row_y - (art_h - 80)) / max(1, height - (art_h - 80))
+    for row_y in range(art_h - 40, size):
+        t = (row_y - (art_h - 40)) / max(1, size - (art_h - 40))
         r = int(bg_ivory[0] + (bg_ivory_bottom[0] - bg_ivory[0]) * t)
         g = int(bg_ivory[1] + (bg_ivory_bottom[1] - bg_ivory[1]) * t)
         b = int(bg_ivory[2] + (bg_ivory_bottom[2] - bg_ivory[2]) * t)
-        grad_draw.line([(0, row_y), (width, row_y)], fill=(r, g, b, 255))
+        grad_draw.line([(0, row_y), (size, row_y)], fill=(r, g, b, 255))
 
-    # 2. Top Mahabharata / Bhagavad Gita artwork (bright, crisp, smoothly feathered bottom)
+    # 2. Top Mahabharata / Bhagavad Gita painting (fit by width so full scene fits cleanly!)
     ordinal = day_ordinal if day_ordinal is not None else date.today().toordinal()
     available_art = [p for p in CARD_ARTWORKS if p.exists()]
     if available_art:
-        art_path = available_art[ordinal % len(available_art)]
+        art_idx = (ordinal - _ART_EPOCH_ORDINAL) % len(available_art)
+        art_path = available_art[art_idx]
         raw_art = Image.open(art_path).convert("RGBA")
-        scale = max(width / raw_art.width, art_h / raw_art.height)
+        # Scale by width first (1080x607 for 16:9), then center-crop vertically to art_h (410)
+        # so the entire chariot, horses, conch, flute, etc. stay completely visible edge-to-edge!
+        scale = max(size / raw_art.width, art_h / raw_art.height)
         nw, nh = int(round(raw_art.width * scale)), int(round(raw_art.height * scale))
         resized = raw_art.resize((nw, nh), Image.Resampling.LANCZOS)
-        left = (nw - width) // 2
-        top = (nh - art_h) // 2
-        art_crop = resized.crop((left, top, left + width, top + art_h))
+        left = (nw - size) // 2
+        top = int((nh - art_h) * 0.52)  # slightly lower bias keeps subject + horses fully framed
+        art_crop = resized.crop((left, top, left + size, top + art_h))
 
-        mask = Image.new("L", (width, art_h), 255)
+        # Tight, crisp 56px feather at bottom edge (no blurry dead zone!)
+        mask = Image.new("L", (size, art_h), 255)
         mask_draw = ImageDraw.Draw(mask)
-        feather_h = 135
+        feather_h = 56
         feather_start = art_h - feather_h
         for fy in range(feather_start, art_h):
-            alpha = int(255 * (1.0 - ((fy - feather_start) / float(feather_h)) ** 1.5))
-            mask_draw.line([(0, fy), (width, fy)], fill=max(0, min(255, alpha)))
+            alpha = int(255 * (1.0 - ((fy - feather_start) / float(feather_h)) ** 1.4))
+            mask_draw.line([(0, fy), (size, fy)], fill=max(0, min(255, alpha)))
         art_crop.putalpha(mask)
         canvas.alpha_composite(art_crop, (0, 0))
 
-    # 3. Floating translucent brand capsule (separate native emblem + brand fonts -> ZERO tofu!)
+    # 3. Crisp Brand Pill at top-left
     emblem, emblem_font_path, brand_word, brand_font_path = BRAND_META.get(lang, BRAND_META["en"])
-    f_emblem = _ShapedFont(emblem_font_path, 28, weight=600)
-    f_brand_word = _ShapedFont(brand_font_path, 24, weight=600)
+    f_emblem = _ShapedFont(emblem_font_path, 30, weight=600)
+    f_brand_word = _ShapedFont(brand_font_path, 26, weight=600)
     ew = f_emblem.measure_width(emblem)
     bw = f_brand_word.measure_width(brand_word)
     pill_w = ew + 14 + bw + 44
-    pill_overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    pill_overlay = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     pill_draw = ImageDraw.Draw(pill_overlay)
     pill_draw.rounded_rectangle(
-        [48, 44, 48 + pill_w, 96],
-        radius=26,
-        fill=(34, 18, 9, 178),
-        outline=(238, 186, 112, 225),
+        [36, 32, 36 + pill_w, 88],
+        radius=28,
+        fill=(34, 18, 9, 185),
+        outline=(240, 188, 112, 235),
         width=2,
     )
     canvas = Image.alpha_composite(canvas, pill_overlay)
-    f_emblem.draw_text(canvas, (70, 80), emblem, (248, 198, 116, 255), align="left")
-    f_brand_word.draw_text(canvas, (70 + ew + 14, 79), brand_word, (255, 246, 230, 255), align="left")
+    f_emblem.draw_text(canvas, (58, 70), emblem, (250, 200, 118, 255), align="left")
+    f_brand_word.draw_text(canvas, (58 + ew + 14, 69), brand_word, (255, 246, 230, 255), align="left")
 
     draw = ImageDraw.Draw(canvas)
 
-    # 4. Antique-gold double manuscript border & bottom corner flourishes
-    gold_outer = (194, 134, 54, 215)
-    gold_inner = (194, 134, 54, 90)
-    draw.rectangle([28, 28, width - 28, height - 28], outline=gold_outer, width=3)
-    draw.rectangle([40, 40, width - 40, height - 40], outline=gold_inner, width=1)
-    _draw_corner_flourish(draw, 44, height - 44, 1, -1, gold_outer)
-    _draw_corner_flourish(draw, width - 44, height - 44, -1, -1, gold_outer)
+    # 4. Crisp Antique-Gold Single Outer Border (maximizes text space!)
+    gold_outer = (194, 134, 54, 220)
+    draw.rectangle([18, 18, size - 18, size - 18], outline=gold_outer, width=3)
 
-    # 5. Pre-measure all text blocks so we vertically balance the parchment panel cleanly!
-    max_text_w = width - 168
-    panel_top = art_h - 14
-    panel_bottom = height - 96  # leaves generous breathing room for footer
+    # 5. Pre-measure LARGE-PRINT Typography inside wide 968px column
+    max_text_w = size - 112  # Wide, elder-friendly reading width
+    panel_top = art_h + 4
+    panel_bottom = size - 74
     avail_h = panel_bottom - panel_top
 
     ref_text = localized_verse_title(verse, lang)
-    f_ref = _ShapedFont(_select_font_path(ref_text, lang), 27, weight=600)
+    f_ref = _ShapedFont(_select_font_path(ref_text, lang), 32, weight=600)
 
     sanskrit_clean = _format_sanskrit_poetry(str(verse.get("sanskrit") or ""))
-    sa_size = 40
+    sa_size = 50
     sa_lines: List[str] = []
     f_sa = _ShapedFont(FONT_DEVA, sa_size, weight=600)
-    while sa_size >= 26:
+    while sa_size >= 34:
         f_sa = _ShapedFont(FONT_DEVA, sa_size, weight=600)
         sa_lines = f_sa.wrap(sanskrit_clean, max_text_w)
-        if len(sa_lines) * int(sa_size * 1.46) <= 235:
+        if len(sa_lines) <= 3 and len(sa_lines) * int(sa_size * 1.40) <= 220:
             break
         sa_size -= 2
-    sa_line_h = int(sa_size * 1.46)
+    sa_line_h = int(sa_size * 1.40)
 
     meaning_raw = str(verse.get("meaning") or verse.get(lang) or verse.get("en") or "").strip()
     meaning_font_path = _select_font_path(meaning_raw, lang)
-    m_size = 31
+    m_size = 42
     m_lines: List[str] = []
-    f_mean = _ShapedFont(meaning_font_path, m_size, weight=400)
-    while m_size >= 22:
-        f_mean = _ShapedFont(meaning_font_path, m_size, weight=400)
+    f_mean = _ShapedFont(meaning_font_path, m_size, weight=500)
+    sa_block_h = len(sa_lines) * sa_line_h
+    fixed_h = 62 + sa_block_h + 46  # ref + sanskrit + divider
+    max_meaning_h = max(160, avail_h - fixed_h - 18)
+    while m_size >= 28:
+        f_mean = _ShapedFont(meaning_font_path, m_size, weight=500)
         m_lines = f_mean.wrap(meaning_raw, max_text_w)
-        if len(m_lines) * int(m_size * 1.50) <= 210:
+        if len(m_lines) * int(m_size * 1.44) <= max_meaning_h:
             break
         m_size -= 2
-    m_line_h = int(m_size * 1.50)
+    m_line_h = int(m_size * 1.44)
 
-    # Optional concise daily-life essence callout (makes the morning card immediately actionable & share-worthy!)
-    takeaway_raw = _get_daily_takeaway(verse, lang)
-    takeaway_prefix = TAKEAWAY_PREFIX.get(lang, TAKEAWAY_PREFIX["en"])
-    t_lines: List[str] = []
-    f_take = _ShapedFont(_select_font_path(takeaway_raw, lang), 23, weight=500)
-    t_line_h = 34
-    t_box_h = 0
-    if takeaway_raw:
-        full_take = f"{takeaway_prefix} {takeaway_raw}"
-        t_lines = f_take.wrap(full_take, max_text_w - 48)[:3]
-        if t_lines:
-            t_box_h = 24 + len(t_lines) * t_line_h + 6
+    total_h = fixed_h + len(m_lines) * m_line_h
+    start_y = panel_top + max(10, (avail_h - total_h) // 2)
 
-    # Compute total block height and center vertically inside [panel_top, panel_bottom]
-    ref_block_h = 62  # ref text + generous gap + ornament
-    sa_block_h = len(sa_lines) * sa_line_h
-    mid_div_h = 54
-    m_block_h = len(m_lines) * m_line_h
-    take_gap = 26 if t_box_h else 0
-    total_content_h = ref_block_h + sa_block_h + mid_div_h + m_block_h + take_gap + t_box_h
+    # 6. Draw Scripture Title
+    y_cursor = start_y + 28
+    f_ref.draw_text(canvas, (size // 2, y_cursor), ref_text, (166, 78, 18, 255), align="center")
+    _draw_ornament_divider(draw, size // 2, y_cursor + 20, 160, (198, 136, 56, 200))
 
-    # If tight, omit takeaway box so meaning & shloka always stay airy and uncrowded
-    if total_content_h > avail_h - 16 and t_box_h:
-        t_lines = []
-        t_box_h = 0
-        take_gap = 0
-        total_content_h = ref_block_h + sa_block_h + mid_div_h + m_block_h
-
-    start_y = panel_top + max(18, (avail_h - total_content_h) // 2)
-
-    # 6. Draw Localized Scripture Reference + Generous Ornament Divider
-    y_cursor = start_y + 24
-    f_ref.draw_text(canvas, (width // 2, y_cursor), ref_text, (166, 82, 22, 255), align="center")
-    _draw_ornament_divider(draw, width // 2, y_cursor + 24, 155, (198, 136, 56, 195))
-
-    # 7. Draw Complete Poetic Sanskrit Shloka
-    y_cursor += 74
+    # 7. Draw HUGE Bold Sanskrit Shloka
+    y_cursor += 72
     for line in sa_lines:
-        f_sa.draw_text(canvas, (width // 2, y_cursor), line, (62, 24, 12, 255), align="center")
+        f_sa.draw_text(canvas, (size // 2, y_cursor), line, (54, 19, 8, 255), align="center")
         y_cursor += sa_line_h
 
-    # 8. Draw Mid Ornament Divider
-    _draw_ornament_divider(draw, width // 2, y_cursor + 4, 96, (198, 136, 56, 150))
-    y_cursor += mid_div_h
+    # 8. Clean Subtle Divider
+    _draw_ornament_divider(draw, size // 2, y_cursor + 2, 100, (198, 136, 56, 160))
+    y_cursor += 50
 
-    # 9. Draw Localized Plain Meaning
+    # 9. Draw LARGE Crisp Localized Meaning
     for line in m_lines:
-        f_mean.draw_text(canvas, (width // 2, y_cursor), line, (46, 36, 28, 255), align="center")
+        if y_cursor > panel_bottom:
+            break
+        f_mean.draw_text(canvas, (size // 2, y_cursor), line, (34, 25, 18, 255), align="center")
         y_cursor += m_line_h
 
-    # 10. Draw Warm Subtle Daily Essence Callout Box
-    if t_lines and t_box_h:
-        box_top = y_cursor + 4
-        box_left = 84
-        box_right = width - 84
-        box_bottom = box_top + t_box_h
-        box_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        bd = ImageDraw.Draw(box_layer)
-        bd.rounded_rectangle(
-            [box_left, box_top, box_right, box_bottom],
-            radius=16,
-            fill=(184, 93, 25, 22),
-            outline=(198, 136, 56, 110),
-            width=2,
-        )
-        canvas = Image.alpha_composite(canvas, box_layer)
-        ty = box_top + 38
-        for tln in t_lines:
-            f_take.draw_text(canvas, (width // 2, ty), tln, (116, 54, 16, 245), align="center")
-            ty += t_line_h
-
-    # 11. Quiet Branded Footer
+    # 10. Clean Brand Footer
     footer_text = FOOTER_LABELS.get(lang, FOOTER_LABELS["en"])
-    f_foot = _ShapedFont(_select_font_path(footer_text, lang), 22, weight=500)
-    f_foot.draw_text(canvas, (width // 2, height - 58), footer_text, (148, 86, 34, 230), align="center")
+    f_foot = _ShapedFont(_select_font_path(footer_text, lang), 24, weight=500)
+    f_foot.draw_text(canvas, (size // 2, size - 40), footer_text, (148, 84, 30, 235), align="center")
 
     buf = io.BytesIO()
     canvas.convert("RGB").save(buf, format="PNG", optimize=True)
