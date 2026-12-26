@@ -18,7 +18,7 @@ jobs:
     steps:
       - name: Trigger Daily 6 AM IST WhatsApp Shloka Broadcast
         env:
-          APP_URL: ${{ vars.UPNISHAD_APP_URL || 'https://upnishad-ai-492854326301.asia-south1.run.app' }}
+          APP_URL: ${{ vars.UPNISHAD_APP_URL || 'https://gitasaar.cloud.run' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
           TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}

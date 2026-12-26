@@ -59,7 +59,7 @@ class Settings:
     admin_email: str = field(default_factory=lambda: os.getenv("ADMIN_EMAIL", "smverma@gmail.com").strip().lower())
     public_base_url: str = field(
         default_factory=lambda: os.getenv(
-            "PUBLIC_BASE_URL", "https://upnishad-ai-492854326301.asia-south1.run.app"
+            "PUBLIC_BASE_URL", "https://gitasaar.cloud.run"
         ).rstrip("/")
     )
     cron_secret: str = field(default_factory=lambda: os.getenv("CRON_SECRET", ""))
