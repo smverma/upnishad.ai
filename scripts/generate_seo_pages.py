@@ -28,7 +28,7 @@ from app.rag.corpus import ScriptureCorpus
 
 OUT_DIR = ROOT / "frontend" / "verses"
 FRONTEND_DIR = ROOT / "frontend"
-SITE_URL = "https://upnishad-ai-492854326301.asia-south1.run.app"
+SITE_URL = "https://gitasaar.cloud.run"
 
 FAMOUS_SHLOKA_LOCALIZED = {
     "SHLOKA 1": {
@@ -89,6 +89,14 @@ LANDMARK_GITA_IDS = [
 
 def slugify(verse_id: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", verse_id.lower()).strip("-")
+
+
+def format_sanskrit_poetry(text: str) -> str:
+    s = (text or "").strip()
+    s = re.sub(r"\s*\|\|\s*\d+\s*\|\|\s*", " ॥\n", s)
+    s = re.sub(r"\s*\|\|\s*", " ॥", s)
+    s = re.sub(r"\s*\|\s*", " ।\n", s)
+    return "\n".join(line.strip() for line in s.splitlines() if line.strip())
 
 
 def word_truncate(text: str, max_len: int = 152) -> str:
@@ -235,6 +243,8 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#B85D19" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>{escape(title)}</title>
   <meta name="description" content="{escape(desc)}" />
   <link rel="canonical" href="{canonical_url}" />
@@ -242,23 +252,27 @@ def render_verse_page(v: dict, cross_verses: list, rendered_ids: set) -> str:
   <meta property="og:description" content="{escape(desc)}" />
   <meta property="og:url" content="{canonical_url}" />
   <meta property="og:type" content="article" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="{SITE_URL}/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="{escape(title)}" />
   <meta name="twitter:description" content="{escape(desc)}" />
+  <meta name="twitter:image" content="{SITE_URL}/assets/og-card.jpg" />
   <script type="application/ld+json">{json_ld}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,400&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,400&family=Noto+Serif+Devanagari:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
+    *, *::before, *::after {{ box-sizing:border-box; }}
+    html, body {{ overflow-x:clip; max-width:100%; }}
     body {{ font-family:'Plus Jakarta Sans','Noto Sans Devanagari','Noto Sans Gujarati',system-ui,sans-serif; background:#f8f5ef; color:#1f1a15; margin:0; padding:20px 16px 44px; line-height:1.68; }}
-    .wrap {{ max-width:720px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }}
+    .wrap {{ max-width:720px; width:100%; margin:0 auto; display:flex; flex-direction:column; gap:18px; }}
     .nav {{ display:flex; justify-content:space-between; align-items:center; font-size:0.88rem; gap:10px; flex-wrap:wrap; }}
     .nav-left {{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; }}
-    .lang-select {{ background:#fff; border:1px solid rgba(42,32,20,0.14); border-radius:999px; padding:6px 12px; font-family:inherit; font-size:0.84rem; color:#1f1a15; cursor:pointer; }}
+    .lang-select {{ background:#fff; border:1px solid rgba(42,32,20,0.14); border-radius:999px; padding:6px 12px; font-family:inherit; font-size:16px; color:#1f1a15; cursor:pointer; }}
     a {{ color:#b85d19; text-decoration:none; font-weight:500; }} a:hover {{ text-decoration:underline; }}
-    .card {{ background:#ffffff; border:1px solid rgba(42,32,20,0.09); border-radius:16px; padding:22px 24px; box-shadow:0 1px 3px rgba(32,24,14,0.04),0 6px 20px rgba(32,24,14,0.03); }}
-    h1 {{ font-family:'Lora','Noto Sans Devanagari','Noto Sans Gujarati',Georgia,serif; font-size:1.45rem; font-weight:600; margin:0 0 16px; color:#1f1a15; line-height:1.35; }}
-    .sanskrit {{ font-size:1.14rem; line-height:1.78; font-weight:500; border-left:3px solid #b85d19; padding:14px 16px; background:#f8f5ef; border-radius:0 10px 10px 0; white-space:pre-line; color:#1f1a15; margin-bottom:16px; }}
+    .card {{ background:#ffffff; border:1px solid rgba(42,32,20,0.09); border-radius:16px; padding:20px; box-shadow:0 1px 3px rgba(32,24,14,0.04),0 6px 20px rgba(32,24,14,0.03); max-width:100%; }}
+    h1 {{ font-family:'Lora','Noto Serif Devanagari','Noto Sans Gujarati',Georgia,serif; font-size:1.45rem; font-weight:600; margin:0 0 16px; color:#1f1a15; line-height:1.35; }}
+    .sanskrit {{ font-family:'Noto Serif Devanagari','Noto Sans Devanagari',Georgia,serif; font-size:1.18rem; line-height:1.85; font-weight:500; border-left:3px solid #b85d19; padding:14px 16px; background:#f8f5ef; border-radius:0 10px 10px 0; white-space:pre-line; overflow-wrap:anywhere; color:#1f1a15; margin-bottom:16px; }}
     .meaning-lead {{ font-family:'Lora','Noto Sans Devanagari','Noto Sans Gujarati',Georgia,serif; font-size:1.08rem; color:#2b241d; margin:0 0 14px; line-height:1.68; }}
     .iast {{ font-style:italic; color:#6f655a; white-space:pre-line; margin-top:6px; font-size:0.9rem; }}
     .lang-box {{ margin-top:12px; padding-top:12px; border-top:1px solid rgba(42,32,20,0.08); }}
@@ -535,7 +549,7 @@ def generate(limit: int = 128) -> int:
         p_hi = word_truncate(v.get("hi") or v.get("en", ""), 140)
         p_mr = word_truncate(v.get("mr") or v.get("en", ""), 140)
         p_gu = word_truncate(v.get("gu") or v.get("en", ""), 140)
-        sanskrit_full = (v.get("sanskrit") or "").strip()
+        sanskrit_full = format_sanskrit_poetry(v.get("sanskrit") or "")
         search_blob = f"{v['id']} {titles['en']} {titles['hi']} {titles['gu']} {sanskrit_full} {p_en} {p_hi} {p_mr} {p_gu}".lower()
         index_items.append(
             f"<a class='verse-item' data-book='{escape(book_key)}' data-q='{escape(search_blob)}' "
@@ -556,33 +570,42 @@ def generate(limit: int = 128) -> int:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#B85D19" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Browse Bhagavad Gita &amp; Famous Shlokas — GitaSaar</title>
   <meta name="description" content="Explore plain-language meanings and verified Sanskrit shlokas from the Bhagavad Gita, iconic universal mantras, and Principal Upanishads." />
   <link rel="canonical" href="{SITE_URL}/verses/index.html" />
+  <meta property="og:title" content="Browse Bhagavad Gita &amp; Famous Shlokas — GitaSaar" />
+  <meta property="og:description" content="Read complete Sanskrit shlokas and plain meanings in English, Hindi, Marathi, and Gujarati." />
+  <meta property="og:url" content="{SITE_URL}/verses/index.html" />
+  <meta property="og:image" content="{SITE_URL}/assets/og-card.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=Noto+Serif+Devanagari:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
-    body {{ font-family:'Plus Jakarta Sans','Noto Sans Devanagari','Noto Sans Gujarati',system-ui,sans-serif; background:#f8f5ef; color:#1f1a15; margin:0; padding:20px 16px 48px; line-height:1.6; }}
-    .wrap {{ max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }}
+    *, *::before, *::after {{ box-sizing:border-box; }}
+    html, body {{ overflow-x:clip; max-width:100%; }}
+    body {{ font-family:'Plus Jakarta Sans','Noto Sans Devanagari','Noto Sans Gujarati',system-ui,sans-serif; background:#f8f5ef; color:#1f1a15; margin:0; padding:20px 14px 48px; line-height:1.6; }}
+    .wrap {{ max-width:780px; width:100%; margin:0 auto; display:flex; flex-direction:column; gap:16px; }}
     .topbar {{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }}
-    .lang-select {{ background:#fff; border:1px solid rgba(42,32,20,0.14); border-radius:999px; padding:6px 12px; font-family:inherit; font-size:0.84rem; color:#1f1a15; cursor:pointer; }}
+    .lang-select {{ background:#fff; border:1px solid rgba(42,32,20,0.14); border-radius:999px; padding:7px 12px; font-family:inherit; font-size:16px; color:#1f1a15; cursor:pointer; }}
     a {{ color:#b85d19; text-decoration:none; font-weight:500; }} a:hover {{ text-decoration:underline; }}
-    h1 {{ font-family:'Lora','Noto Sans Devanagari','Noto Sans Gujarati',Georgia,serif; font-size:1.65rem; margin:0; }}
-    .sub {{ color:#6f655a; margin:4px 0 0; font-size:0.93rem; }}
+    h1 {{ font-family:'Lora','Noto Serif Devanagari','Noto Sans Gujarati',Georgia,serif; font-size:1.6rem; margin:0; }}
+    .sub {{ color:#6f655a; margin:4px 0 0; font-size:0.95rem; }}
     .controls {{ display:flex; flex-direction:column; gap:10px; }}
-    .search {{ width:100%; box-sizing:border-box; padding:12px 16px; border-radius:14px; border:1px solid rgba(42,32,20,0.12); background:#fff; font-family:inherit; font-size:0.95rem; color:#1f1a15; }}
+    .search {{ width:100%; max-width:100%; padding:12px 16px; border-radius:14px; border:1px solid rgba(42,32,20,0.12); background:#fff; font-family:inherit; font-size:16px; color:#1f1a15; }}
     .search:focus {{ outline:none; border-color:#b85d19; }}
     .pills {{ display:flex; flex-wrap:wrap; gap:8px; }}
-    .pill {{ background:#fff; border:1px solid rgba(42,32,20,0.1); border-radius:999px; padding:6px 14px; font-family:inherit; font-size:0.84rem; color:#4b4137; cursor:pointer; }}
+    .pill {{ background:#fff; border:1px solid rgba(42,32,20,0.1); border-radius:999px; padding:7px 14px; font-family:inherit; font-size:0.86rem; color:#4b4137; cursor:pointer; min-height:38px; }}
     .pill.active {{ background:#b85d19; color:#fffaf3; border-color:#b85d19; font-weight:600; }}
-    .grid {{ display:grid; grid-template-columns:1fr; gap:12px; }}
-    .verse-item {{ display:block; background:#fff; border:1px solid rgba(42,32,20,0.08); border-radius:14px; padding:16px 18px; color:#1f1a15; transition:border-color 0.15s ease; }}
+    .grid {{ display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; width:100%; }}
+    .verse-item {{ display:block; width:100%; max-width:100%; min-width:0; background:#fff; border:1px solid rgba(42,32,20,0.08); border-radius:14px; padding:16px; color:#1f1a15; transition:border-color 0.15s ease; overflow-wrap:anywhere; }}
     .verse-item:hover {{ border-color:rgba(184,93,25,0.45); text-decoration:none; }}
     .v-head {{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:8px; }}
-    .v-title {{ font-family:'Lora','Noto Sans Devanagari','Noto Sans Gujarati',Georgia,serif; font-size:0.98rem; color:#b85d19; }}
-    .v-sanskrit {{ font-size:0.96rem; line-height:1.68; color:#1f1a15; font-weight:500; white-space:pre-line; background:#faf6ef; border-left:2.5px solid #b85d19; padding:8px 12px; border-radius:0 8px 8px 0; margin-bottom:8px; }}
-    .v-meaning {{ margin:0; font-size:0.9rem; color:#4c433a; line-height:1.58; }}
+    .v-title {{ font-family:'Lora','Noto Serif Devanagari','Noto Sans Gujarati',Georgia,serif; font-size:1rem; color:#b85d19; }}
+    .v-sanskrit {{ font-family:'Noto Serif Devanagari','Noto Sans Devanagari',Georgia,serif; font-size:1.06rem; line-height:1.8; color:#1f1a15; font-weight:500; white-space:pre-line; overflow-wrap:anywhere; word-break:break-word; background:#faf6ef; border-left:2.5px solid #b85d19; padding:10px 12px; border-radius:0 8px 8px 0; margin-bottom:8px; }}
+    .v-meaning {{ margin:0; font-size:0.98rem; color:#3d342c; line-height:1.6; overflow-wrap:anywhere; }}
     .hidden {{ display:none !important; }}
   </style>
 </head>

@@ -18,9 +18,17 @@ except ImportError:
     from pysqlite3 import dbapi2 as sqlite3  # type: ignore
 import threading
 from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 from app.config import Settings, get_settings
 from app.i18n import normalize_lang
+
+IST_TZ = ZoneInfo("Asia/Kolkata")
+
+
+def _today_ist() -> str:
+    return datetime.now(IST_TZ).date().isoformat()
+
 
 DEFAULT_PREFERENCES: Dict[str, Any] = {
     "language": "en",
@@ -33,7 +41,8 @@ DEFAULT_PREFERENCES: Dict[str, Any] = {
 
 
 def default_user_doc(uid: str, first_name: str = "Seeker", email: str = "", daily_limit: int = 20) -> Dict[str, Any]:
-    today = date.today().isoformat()
+    today = _today_ist()
+    now_iso = datetime.now(timezone.utc).isoformat()
     return {
         "uid": uid,
         "first_name": first_name,
@@ -44,8 +53,9 @@ def default_user_doc(uid: str, first_name: str = "Seeker", email: str = "", dail
         "last_verse": "",
         "streak_days": 1,
         "last_active_date": today,
+        "created_at": now_iso,
         "quota": {"date": today, "used": 0, "limit": daily_limit},
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": now_iso,
     }
 
 
@@ -76,7 +86,7 @@ class StateStore:
         self._lru_cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
         self._lru_max = 512
         self._guest_buckets: Dict[Tuple[str, str], int] = {}
-        self._global_llm_count: Tuple[str, int] = (date.today().isoformat(), 0)
+        self._global_llm_count: Tuple[str, int] = (_today_ist(), 0)
         self._firestore_client = None
 
         if self.settings.use_firestore:
@@ -130,6 +140,11 @@ class StateStore:
                     payload_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS daily_metrics (
+                    metric_date TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -140,7 +155,7 @@ class StateStore:
     # Single-document User Profile Operations (1 read / 1 write)
     # ------------------------------------------------------------------
     def get_or_create_user(self, uid: str, first_name: str = "Seeker", email: str = "") -> Dict[str, Any]:
-        today = date.today().isoformat()
+        today = _today_ist()
         doc: Optional[Dict[str, Any]] = None
 
         if self._firestore_client is not None:
@@ -256,10 +271,15 @@ class StateStore:
     # ------------------------------------------------------------------
     # Fair Quota Check (read-only) + Consume (only on live LLM calls)
     # ------------------------------------------------------------------
-    def get_quota_status(self, uid: Optional[str], guest_key: str = "guest") -> Tuple[bool, Dict[str, int]]:
-        today = date.today().isoformat()
+    def get_quota_status(
+        self,
+        uid: Optional[str],
+        guest_key: str = "guest",
+        user_doc: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[bool, Dict[str, int]]:
+        today = _today_ist()
         if uid:
-            doc = self.get_or_create_user(uid)
+            doc = user_doc if user_doc is not None else self.get_or_create_user(uid)
             quota = doc["quota"]
             return quota["used"] < quota["limit"], {"used": quota["used"], "limit": quota["limit"]}
 
@@ -268,10 +288,15 @@ class StateStore:
             limit = self.settings.guest_daily_quota
             return used < limit, {"used": used, "limit": limit}
 
-    def consume_quota(self, uid: Optional[str], guest_key: str = "guest") -> Dict[str, int]:
-        today = date.today().isoformat()
+    def consume_quota(
+        self,
+        uid: Optional[str],
+        guest_key: str = "guest",
+        user_doc: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, int]:
+        today = _today_ist()
         if uid:
-            doc = self.get_or_create_user(uid)
+            doc = user_doc if user_doc is not None else self.get_or_create_user(uid)
             quota = doc["quota"]
             quota["used"] += 1
             self._save_user_doc(uid, doc)
@@ -292,7 +317,7 @@ class StateStore:
         return True, self.consume_quota(uid, guest_key=guest_key)
 
     def allow_global_llm_call(self) -> bool:
-        today = date.today().isoformat()
+        today = _today_ist()
         with self._lock:
             day, count = self._global_llm_count
             if day != today:
@@ -301,6 +326,56 @@ class StateStore:
                 return False
             self._global_llm_count = (day, count + 1)
             return True
+
+    # ------------------------------------------------------------------
+    # Lightweight Daily North-Star Telemetry (Single Doc / Day in IST)
+    # ------------------------------------------------------------------
+    def record_metric(self, metric_name: str, amount: int = 1) -> None:
+        clean = "".join(ch for ch in (metric_name or "") if ch.isalnum() or ch == "_")[:40]
+        if not clean or amount <= 0:
+            return
+        today = _today_ist()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            if self._firestore_client is not None:
+                from google.cloud import firestore
+
+                self._firestore_client.collection("daily_metrics").document(today).set(
+                    {
+                        "date": today,
+                        clean: firestore.Increment(int(amount)),
+                        "updated_at": now_iso,
+                    },
+                    merge=True,
+                )
+            else:
+                with self._local_conn() as conn:
+                    row = conn.execute(
+                        "SELECT payload_json FROM daily_metrics WHERE metric_date = ?", (today,)
+                    ).fetchone()
+                    data = json.loads(row[0]) if row else {"date": today}
+                    data[clean] = int(data.get(clean) or 0) + int(amount)
+                    data["updated_at"] = now_iso
+                    conn.execute(
+                        "INSERT OR REPLACE INTO daily_metrics (metric_date, payload_json, updated_at) VALUES (?, ?, ?)",
+                        (today, json.dumps(data, ensure_ascii=False), now_iso),
+                    )
+        except Exception as exc:
+            print(f"Metric write skipped ({clean}): {exc}")
+
+    def get_metrics_today(self) -> Dict[str, Any]:
+        today = _today_ist()
+        try:
+            if self._firestore_client is not None:
+                snap = self._firestore_client.collection("daily_metrics").document(today).get()
+                return snap.to_dict() if snap.exists else {"date": today}
+            with self._local_conn() as conn:
+                row = conn.execute(
+                    "SELECT payload_json FROM daily_metrics WHERE metric_date = ?", (today,)
+                ).fetchone()
+                return json.loads(row[0]) if row else {"date": today}
+        except Exception:
+            return {"date": today}
 
     # ------------------------------------------------------------------
     # L1 In-Memory + L2 Persistent Exact-Hash Answer Cache
@@ -628,6 +703,8 @@ class StateStore:
             if snap.exists:
                 data = snap.to_dict() or {}
                 data["last_sent_date"] = sent_date
+                data["last_error_code"] = ""
+                data["sandbox_expired"] = False
                 data["updated_at"] = now
                 ref.set(data)
             return
@@ -638,6 +715,39 @@ class StateStore:
             if row:
                 data = json.loads(row[0])
                 data["last_sent_date"] = sent_date
+                data["last_error_code"] = ""
+                data["sandbox_expired"] = False
+                data["updated_at"] = now
+                conn.execute(
+                    "UPDATE whatsapp_subscribers SET payload_json = ?, updated_at = ? WHERE phone_hash = ?",
+                    (json.dumps(data, ensure_ascii=False), now, phone_hash),
+                )
+
+    def record_whatsapp_error(self, phone_hash: str, error_code: str = "", error_msg: str = "") -> None:
+        """Tracks Twilio delivery failures (notably 63015/63016 = 72h sandbox session expiry)."""
+        now = datetime.now(timezone.utc).isoformat()
+        code_str = str(error_code or "").strip()[:24]
+        is_sandbox_expired = code_str in ("63015", "63016") or "outside the allowed window" in (error_msg or "").lower()
+        if self._firestore_client is not None:
+            ref = self._firestore_client.collection("whatsapp_subscribers").document(phone_hash)
+            snap = ref.get()
+            if snap.exists:
+                data = snap.to_dict() or {}
+                data["last_error_code"] = code_str
+                data["last_error_at"] = now
+                data["sandbox_expired"] = is_sandbox_expired
+                data["updated_at"] = now
+                ref.set(data)
+            return
+        with self._local_conn() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM whatsapp_subscribers WHERE phone_hash = ?", (phone_hash,)
+            ).fetchone()
+            if row:
+                data = json.loads(row[0])
+                data["last_error_code"] = code_str
+                data["last_error_at"] = now
+                data["sandbox_expired"] = is_sandbox_expired
                 data["updated_at"] = now
                 conn.execute(
                     "UPDATE whatsapp_subscribers SET payload_json = ?, updated_at = ? WHERE phone_hash = ?",
@@ -645,32 +755,34 @@ class StateStore:
                 )
 
     # ------------------------------------------------------------------
-    # Admin-Only Analytics Overview (Bounded Reads)
+    # Admin-Only Analytics Overview (Bounded Reads + North-Star KPIs)
     # ------------------------------------------------------------------
+    def _stream_ordered(self, collection_name: str, order_field: str, limit: int) -> List[Dict[str, Any]]:
+        """Streams latest docs ordered descending in Firestore with safe fallback if index/field absent."""
+        col = self._firestore_client.collection(collection_name)
+        try:
+            from google.cloud import firestore
+
+            docs = col.order_by(order_field, direction=firestore.Query.DESCENDING).limit(limit).stream()
+            out = [snap.to_dict() for snap in docs if snap.exists]
+            if out:
+                return [d for d in out if d]
+        except Exception:
+            pass
+        return [d for snap in col.limit(limit).stream() if (d := snap.to_dict())]
+
     def get_admin_overview(self, limit: int = 100) -> Dict[str, Any]:
-        today = date.today().isoformat()
+        today = _today_ist()
         users: List[Dict[str, Any]] = []
         sessions: List[Dict[str, Any]] = []
         feedback: List[Dict[str, Any]] = []
         subscribers: List[Dict[str, Any]] = []
 
         if self._firestore_client is not None:
-            for snap in self._firestore_client.collection("users").limit(limit).stream():
-                d = snap.to_dict()
-                if d:
-                    users.append(d)
-            for snap in self._firestore_client.collection("sessions").limit(limit).stream():
-                d = snap.to_dict()
-                if d:
-                    sessions.append(d)
-            for snap in self._firestore_client.collection("feedback").limit(limit).stream():
-                d = snap.to_dict()
-                if d:
-                    feedback.append(d)
-            for snap in self._firestore_client.collection("whatsapp_subscribers").limit(limit).stream():
-                d = snap.to_dict()
-                if d:
-                    subscribers.append(d)
+            users = self._stream_ordered("users", "updated_at", limit)
+            sessions = self._stream_ordered("sessions", "last_ping_at", limit)
+            feedback = self._stream_ordered("feedback", "created_at", limit)
+            subscribers = self._stream_ordered("whatsapp_subscribers", "updated_at", limit)
         else:
             with self._local_conn() as conn:
                 for (raw,) in conn.execute("SELECT doc_json FROM users LIMIT ?", (limit,)).fetchall():
@@ -699,6 +811,13 @@ class StateStore:
         ratings = [int(f["rating"]) for f in feedback if f.get("rating")]
         avg_rating = round(sum(ratings) / len(ratings), 1) if ratings else None
         active_subs = [s for s in subscribers if s.get("active")]
+        sandbox_expired_count = sum(1 for s in active_subs if s.get("sandbox_expired"))
+
+        m_today = self.get_metrics_today()
+        ask_live = int(m_today.get("ask_live_llm") or 0)
+        ask_cached = int(m_today.get("ask_answer_cache") or 0) + int(m_today.get("ask_shloka_cache") or 0)
+        ask_total = ask_live + ask_cached + int(m_today.get("ask_fallback") or 0)
+        cache_hit_pct = round((ask_cached / ask_total) * 100) if ask_total > 0 else None
 
         safe_users = [
             {
@@ -724,6 +843,8 @@ class StateStore:
                 "language": s.get("language", "en"),
                 "focus": s.get("focus", "daily_verse"),
                 "active": bool(s.get("active")),
+                "sandbox_expired": bool(s.get("sandbox_expired")),
+                "last_error_code": s.get("last_error_code", ""),
                 "subscribed_at": s.get("subscribed_at", ""),
                 "last_sent_date": s.get("last_sent_date", ""),
             }
@@ -737,8 +858,14 @@ class StateStore:
                 "total_sessions": len(sessions),
                 "avg_session_sec": avg_session_sec,
                 "active_whatsapp_subscribers": len(active_subs),
+                "sandbox_expired_count": sandbox_expired_count,
                 "total_feedback": len(feedback),
                 "avg_rating": avg_rating,
+                "wa_clicks_today": int(m_today.get("wa_click") or 0),
+                "shares_today": int(m_today.get("share") or 0),
+                "cache_hit_pct": cache_hit_pct,
+                "ask_live_today": ask_live,
+                "ask_cached_today": ask_cached,
             },
             "users": safe_users[:50],
             "sessions": sessions[:40],

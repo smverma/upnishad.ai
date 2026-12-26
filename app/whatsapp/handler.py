@@ -265,7 +265,16 @@ def sync_twilio_sandbox_subscribers(client: Any, from_fmt: str, store: Any) -> i
     return auto_added
 
 
-def send_whatsapp_message(
+def _verse_to_short_slug(verse_id: str) -> str:
+    """Converts 'BG 2.20' -> '2-20', 'SHLOKA 1' -> 'shloka-1', 'KATHA 1.3.3' -> 'katha-1-3-3'."""
+    raw = (verse_id or "BG 2.47").strip()
+    m_bg = re.match(r"^BG\s+(\d+)\.(\d+)$", raw, re.IGNORECASE)
+    if m_bg:
+        return f"{int(m_bg.group(1))}-{int(m_bg.group(2))}"
+    return re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-") or "2-47"
+
+
+def _send_whatsapp_with_status(
     to_number: str,
     body: str,
     media_url: Optional[str] = None,
@@ -273,15 +282,15 @@ def send_whatsapp_message(
     twilio_sid: Optional[str] = None,
     twilio_token: Optional[str] = None,
     twilio_from: Optional[str] = None,
-) -> bool:
-    """Sends a proactive WhatsApp message (with optional Shloka background image) via Twilio."""
+) -> tuple[bool, str, str]:
+    """Sends a proactive WhatsApp message via Twilio and returns (ok, error_code, error_message)."""
     cfg = get_settings()
     sid = (twilio_sid or cfg.twilio_account_sid or "").strip()
     token = (twilio_token or cfg.twilio_auth_token or "").strip()
     from_number = (twilio_from or os.getenv("TWILIO_FROM_NUMBER") or cfg.twilio_from_number or "").strip()
     if not sid or not token or not from_number:
         print("Twilio credentials missing. Cannot send WhatsApp message.")
-        return False
+        return False, "missing_creds", "Twilio credentials missing"
 
     from twilio.rest import Client
 
@@ -294,10 +303,33 @@ def send_whatsapp_message(
     try:
         message = client.messages.create(**kwargs)
         print(f"WhatsApp sent to {to_fmt}: {message.sid}")
-        return True
+        return True, "", ""
     except Exception as exc:
-        print(f"Failed to send WhatsApp message: {exc}")
-        return False
+        err_code = str(getattr(exc, "code", "") or "")
+        err_msg = str(exc)
+        print(f"Failed to send WhatsApp message ({err_code}): {err_msg}")
+        return False, err_code, err_msg
+
+
+def send_whatsapp_message(
+    to_number: str,
+    body: str,
+    media_url: Optional[str] = None,
+    *,
+    twilio_sid: Optional[str] = None,
+    twilio_token: Optional[str] = None,
+    twilio_from: Optional[str] = None,
+) -> bool:
+    """Sends a proactive WhatsApp message (with optional Shloka background image) via Twilio."""
+    ok, _, _ = _send_whatsapp_with_status(
+        to_number,
+        body,
+        media_url=media_url,
+        twilio_sid=twilio_sid,
+        twilio_token=twilio_token,
+        twilio_from=twilio_from,
+    )
+    return ok
 
 
 def build_daily_whatsapp_payload(
@@ -309,10 +341,11 @@ def build_daily_whatsapp_payload(
     base_url: str,
     today_iso: str,
 ) -> Dict[str, str]:
-    """Builds the daily 6:00 AM WhatsApp heritage image + ultra-compact polite 3-line caption."""
+    """Builds the daily 6:00 AM WhatsApp heritage image + clean 2-line caption with short /v/ deep-link."""
     base = base_url.rstrip("/")
     tok_q = quote(unsubscribe_token)
-    visit_url = base
+    slug = _verse_to_short_slug(str(verse.get("id") or "BG 2.47"))
+    visit_url = f"{base}/v/{slug}?l={lang}" if lang and lang != "en" else f"{base}/v/{slug}"
     unsub_url = f"{base}/api/whatsapp/unsubscribe?token={tok_q}"
     media_url = f"{base}/api/daily-card.png?lang={lang}&focus={quote(focus)}&date={today_iso}"
 
@@ -336,10 +369,12 @@ def send_daily_whatsapp_broadcast(
     twilio_from: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Syncs Twilio Sandbox joiners & broadcasts today's Shloka + heritage artwork to all active subscribers."""
+    from zoneinfo import ZoneInfo
+
     cfg = get_settings()
     store = get_store()
     corpus = get_corpus()
-    today_iso = date.today().isoformat()
+    today_iso = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
     resolved_base = (base_url or cfg.public_base_url).rstrip("/")
     sid = (twilio_sid or cfg.twilio_account_sid or "").strip()
     token = (twilio_token or cfg.twilio_auth_token or "").strip()
@@ -386,7 +421,7 @@ def send_daily_whatsapp_broadcast(
         if dry_run or not twilio_ready:
             skipped += 1
             continue
-        ok = send_whatsapp_message(
+        ok, err_code, err_msg = _send_whatsapp_with_status(
             sub["phone"],
             payload["caption"],
             media_url=payload["media_url"],
@@ -398,6 +433,7 @@ def send_daily_whatsapp_broadcast(
             store.mark_whatsapp_sent(sub["phone_hash"], today_iso)
             sent += 1
         else:
+            store.record_whatsapp_error(sub["phone_hash"], error_code=err_code, error_msg=err_msg)
             failed += 1
 
     return {

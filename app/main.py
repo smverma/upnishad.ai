@@ -14,9 +14,10 @@ except AttributeError:
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from urllib.parse import quote
 
 load_dotenv()
 
@@ -78,7 +79,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="GitaSaar — Bhagavad Gita & Sacred Shlokas Study Companion",
-    version="2.2.0",
+    version="2.3.0",
     lifespan=lifespan,
 )
 
@@ -148,6 +149,10 @@ class WhatsAppSubscribeRequest(BaseModel):
     focus: Optional[str] = Field(default="daily_verse", max_length=32)
 
 
+class TelemetryEventRequest(BaseModel):
+    event: str = Field(..., pattern="^(wa_click|share|reflection_check)$")
+
+
 # ------------------------------------------------------------------
 # Core API Endpoints
 # ------------------------------------------------------------------
@@ -158,7 +163,7 @@ async def health_check():
     store = get_store()
     return {
         "status": "ok",
-        "version": "2.1.0",
+        "version": "2.3.0",
         "corpus": corpus.stats(),
         "state_backend": store.backend_name,
         "model_fast": cfg.model_fast,
@@ -438,9 +443,10 @@ async def ask(
 
     # Resolve defaults from signed-in profile cleanly when request omits optional fields
     prefs: Dict[str, Any] = {}
+    user_doc: Optional[Dict[str, Any]] = None
     if user is not None:
-        doc = store.get_or_create_user(user.uid, first_name=user.first_name, email=user.email)
-        prefs = doc.get("preferences", {})
+        user_doc = store.get_or_create_user(user.uid, first_name=user.first_name, email=user.email)
+        prefs = user_doc.get("preferences", {})
 
     mode = body.mode or prefs.get("depth") or "practical"
     language = normalize_lang(body.language or prefs.get("language") or "en")
@@ -450,7 +456,7 @@ async def ask(
     # Read-only quota check first (never burn quota on crisis, validation, cache hits, or fallbacks!)
     guest_key = f"guest_{client_ip}"
     uid = user.uid if user else None
-    allowed, quota = store.get_quota_status(uid, guest_key=guest_key)
+    allowed, quota = store.get_quota_status(uid, guest_key=guest_key, user_doc=user_doc)
     if not allowed:
         bucket = "guest" if user is None else "user"
         next_limit = store.settings.user_daily_quota
@@ -479,13 +485,28 @@ async def ask(
         history=history_dicts,
     )
 
-    # Consume quota ONLY when an uncached live LLM call actually ran
+    # Consume quota ONLY when an uncached live LLM call actually ran + track zero-LLM cache hit ratio
     meta = result.get("meta") or {}
-    if meta.get("source") == "gemini_grounded" and not meta.get("cached"):
-        quota = store.consume_quota(uid, guest_key=guest_key)
+    source = meta.get("source") or ""
+    if source == "gemini_grounded" and not meta.get("cached"):
+        quota = store.consume_quota(uid, guest_key=guest_key, user_doc=user_doc)
+        store.record_metric("ask_live_llm")
+    elif meta.get("cached") and source in ("cached_commentary", "shloka_cache"):
+        store.record_metric("ask_shloka_cache")
+    elif meta.get("cached"):
+        store.record_metric("ask_answer_cache")
+    else:
+        store.record_metric("ask_fallback")
 
     result["quota"] = quota
     return result
+
+
+@app.post("/api/event")
+async def record_telemetry_event(body: TelemetryEventRequest):
+    """Lightweight daily counter rollup (single doc/day in IST) for shares, WA landings & reflections."""
+    get_store().record_metric(body.event)
+    return {"recorded": True}
 
 
 # ------------------------------------------------------------------
@@ -653,6 +674,23 @@ async def trigger_story(request: Request, background_tasks: BackgroundTasks):
     return {"message": "Daily wisdom digest scheduled."}
 
 
+@app.get("/v/{slug}")
+async def short_verse_deeplink(
+    slug: str,
+    l: Optional[str] = Query(default=None),
+    lang: Optional[str] = Query(default=None),
+):
+    """Short WhatsApp deep-link route (e.g. /v/2-20?l=hi) -> lands cleanly on that verse in the reader's language."""
+    corpus = get_corpus()
+    store = get_store()
+    store.record_metric("wa_click")
+    verse = corpus.get_verse(slug)
+    vid = verse["id"] if verse else "BG 2.47"
+    lang_code = normalize_lang(l or lang or "en")
+    target = f"/?verse={quote(vid)}&lang={lang_code}&src=wa"
+    return RedirectResponse(url=target, status_code=302)
+
+
 def _localize_verse(v: Dict[str, Any], lang: str) -> Dict[str, Any]:
     comm = get_cached_verse_commentary(v, lang, depth="practical")
     return {
@@ -666,6 +704,7 @@ def _localize_verse(v: Dict[str, Any], lang: str) -> Dict[str, Any]:
         "meaning_en": v["en"],
         "commentary": comm["explanation"],
         "daily_life": comm["daily_life"],
+        "reflection": comm.get("reflection", ""),
         "gloss": v.get("gloss", []),
         "cross_links": v.get("cross_links", []),
     }

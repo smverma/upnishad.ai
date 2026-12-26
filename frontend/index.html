@@ -3,22 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#B85D19" />
   <title>GitaSaar — Bhagavad Gita &amp; Sacred Sanskrit Shlokas</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23b85d19'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23fffaf3' font-size='34' font-family='serif'%3E%E0%A5%90%3C/text%3E%3C/svg%3E" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/assets/icon-192.png" />
   <meta name="description" content="Ask everyday life questions and explore verified shlokas from the Bhagavad Gita, iconic Sanskrit mantras, and Upanishads in English, Hindi, Marathi, and Gujarati." />
-  <link rel="canonical" href="https://upnishad.ai/" />
+  <link rel="canonical" href="https://gitasaar.cloud.run/" />
   <meta property="og:title" content="GitaSaar — Bhagavad Gita &amp; Sacred Sanskrit Shlokas" />
-  <meta property="og:description" content="Plain-language answers grounded in verified Bhagavad Gita verses and timeless Sanskrit shlokas — in English, Hindi, Marathi, and Gujarati." />
-  <meta property="og:url" content="https://upnishad.ai/" />
+  <meta property="og:description" content="Daily 6 AM Bhagavad Gita shlokas and plain-language wisdom grounded in verified Sanskrit scriptures — in English, Hindi, Marathi, and Gujarati." />
+  <meta property="og:url" content="https://gitasaar.cloud.run/" />
   <meta property="og:type" content="website" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="https://gitasaar.cloud.run/assets/og-card.jpg" />
+  <meta property="og:image:width" content="1080" />
+  <meta property="og:image:height" content="1080" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="GitaSaar — Bhagavad Gita &amp; Sacred Sanskrit Shlokas" />
+  <meta name="twitter:description" content="Daily 6 AM Bhagavad Gita shlokas and plain-language wisdom in English, Hindi, Marathi, and Gujarati." />
+  <meta name="twitter:image" content="https://gitasaar.cloud.run/assets/og-card.jpg" />
   <link rel="preload" as="image" href="assets/hero-1-kurukshetra.webp" fetchpriority="high" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
     "name": "GitaSaar",
-    "url": "https://upnishad.ai/",
+    "url": "https://gitasaar.cloud.run/",
     "applicationCategory": "EducationalApplication",
     "operatingSystem": "Web",
     "inLanguage": ["en", "hi", "mr", "gu", "sa"],
@@ -27,8 +37,8 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,400&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,400&family=Noto+Serif+Devanagari:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body data-active-tab="home">
   <div class="page-shell">
@@ -48,6 +58,8 @@
           <option value="gu">ગુજરાતી</option>
         </select>
 
+        <button id="font-scale-btn" class="icon-pill-btn font-scale-btn" type="button" aria-label="Toggle larger reading text" title="Larger reading text" aria-pressed="false">A+</button>
+
         <button id="open-saved-btn" class="icon-pill-btn" type="button" aria-label="Saved verses">
           <span aria-hidden="true">☆</span>
           <span class="hide-xs" data-i18n="savedNavBtn">Saved</span>
@@ -60,7 +72,7 @@
 
     <!-- Main Content -->
     <main class="main-flow">
-      <!-- Atmospheric Rotating Hero Band (Hero-Only Backdrop + Scrim) -->
+      <!-- Atmospheric Hero Band -->
       <section id="hero-band" class="hero-band" data-mobile-view="home" aria-label="Welcome and Shloka of the Day">
         <div class="hero-backdrop" aria-hidden="true">
           <div class="hero-bg-layer active" data-scene="Kurukshetra Dawn" style="background-image: url('assets/hero-1-kurukshetra.webp')"></div>
@@ -89,7 +101,7 @@
                   type="text"
                   maxlength="300"
                   autocomplete="off"
-                  placeholder="Ask anything — e.g., What does Karmanye Vadhikaraste mean?"
+                  placeholder="Ask a question — e.g., What is karma yoga?"
                 />
                 <button id="send-btn" type="submit" class="primary-btn" data-i18n="sendBtn">Ask</button>
               </form>
@@ -99,32 +111,33 @@
                   <button id="mode-practical" class="mode-pill active" data-mode="practical" type="button" data-i18n="modePractical">Simple</button>
                   <button id="mode-deep" class="mode-pill" data-mode="deep" type="button" data-i18n="modeDeep">Detailed</button>
                 </div>
-                <span id="quota-label" class="toolbar-meta"></span>
+                <span id="quota-label" class="toolbar-meta hidden"></span>
               </div>
             </div>
 
             <div id="starter-chips" class="starter-chips" aria-label="Suggested questions"></div>
           </div>
 
-          <!-- Right Column: Prominent Shloka of the Day Spotlight -->
+          <!-- Right Column: Prominent Museum-Framed Shloka of the Day Spotlight -->
           <aside class="hero-shloka-card" aria-label="Shloka of the Day">
             <div class="shloka-kicker-row">
               <span id="daily-card-label" class="card-kicker" data-i18n="dailyCardTitleGuest">Shloka of the Day</span>
+              <span id="hero-streak-pill" class="streak-pill hidden" aria-label="Daily reading streak"></span>
             </div>
-            <div id="daily-sanskrit" class="daily-sanskrit-preview"></div>
-            <p id="daily-meaning" class="daily-meaning"></p>
-            <div id="daily-verse-ref" class="card-ref-attribution"></div>
+            <div id="daily-sanskrit" class="daily-sanskrit-preview">कर्मण्येवाधिकारस्ते मा फलेषु कदाचन।</div>
+            <p id="daily-meaning" class="daily-meaning">Focus wholeheartedly on your rightful action, without anxiety over its outcome.</p>
+            <div id="daily-verse-ref" class="card-ref-attribution">— Bhagavad Gita, Chapter 2, Verse 47</div>
             <div class="shloka-actions">
-              <button id="daily-verse-link" class="text-link-btn" type="button" data-i18n="readSanskritBtn">Read Sanskrit &amp; details →</button>
-              <button id="daily-share-btn" class="subtle-link-btn" type="button" data-i18n="shareCard">Share Image</button>
+              <button id="daily-verse-link" class="shloka-action-primary" type="button" data-i18n="readSanskritBtn">Read details →</button>
+              <button id="daily-share-btn" class="shloka-action-ghost" type="button" data-i18n="shareCard">Share Card</button>
+              <a id="daily-wa-share-btn" class="shloka-action-ghost" href="#" target="_blank" rel="noopener" data-i18n="whatsappShare">WhatsApp</a>
             </div>
+            <div id="inline-signin-banner" class="inline-signin-banner hidden" role="region" aria-label="Sign in option"></div>
           </aside>
         </div>
-
-        <button id="hero-pause-btn" class="hero-pause-btn" type="button" aria-label="Pause background rotation" title="Pause background rotation">❚❚</button>
       </section>
 
-      <!-- Upfront Quick-Option Hub (All Features Visible Immediately Without Endless Scroll) -->
+      <!-- Upfront Quick-Option Hub (Desktop only — mobile uses clean bottom nav bar) -->
       <nav id="quick-hub" class="quick-hub" data-mobile-view="home" aria-label="Explore features">
         <button type="button" class="hub-tile" data-nav-tab="path">
           <span class="hub-icon" aria-hidden="true">🧭</span>
@@ -146,7 +159,7 @@
           <span class="hub-icon" aria-hidden="true">📖</span>
           <span class="hub-text">
             <strong data-i18n="hubVersesTitle">Gita &amp; Shlokas</strong>
-            <span class="hub-sub" data-i18n="hubVersesSub">Browse 128+</span>
+            <span class="hub-sub" data-i18n="hubVersesSub">Browse 122</span>
           </span>
         </a>
 
@@ -177,7 +190,9 @@
           </div>
           <div class="path-header-controls">
             <label class="sr-only" for="track-select" data-i18n="switchPathLabel">Switch path</label>
-            <select id="track-select" class="path-select" aria-label="Switch learning path"></select>
+            <select id="track-select" class="path-select" aria-label="Switch learning path">
+              <option value="gita_essentials">Bhagavad Gita Essentials (7 Famous Shlokas)</option>
+            </select>
             <span id="track-pct" class="path-progress-pill">0/7</span>
           </div>
         </div>
@@ -203,7 +218,7 @@
         </div>
 
         <div class="path-footer">
-          <a href="verses/index.html" class="text-link-btn" data-i18n="browseAllVersesLink">Browse all 128 Bhagavad Gita &amp; sacred shlokas →</a>
+          <a href="verses/index.html" class="text-link-btn" data-i18n="browseAllVersesLink">Browse all 122 Bhagavad Gita &amp; sacred shlokas →</a>
         </div>
       </section>
 
@@ -246,6 +261,9 @@
                 <span class="muted-small" data-i18n="waUnsubHint">Reply STOP or tap link to unsubscribe</span>
               </div>
               <div id="wa-success-banner" class="feedback-saved-note hidden"></div>
+              <div class="wa-mobile-contact-link">
+                <button type="button" class="subtle-link-btn" data-nav-tab="feedback" data-i18n="contactNavLink">Rate &amp; Contact Developer →</button>
+              </div>
             </form>
           </div>
         </section>
@@ -291,13 +309,11 @@
               />
               <div class="contact-form-actions">
                 <button id="suggestion-submit-btn" type="submit" class="primary-btn" data-i18n="sendFeedbackBtn">Send Feedback</button>
-                <a id="mailto-suggestion-btn" class="ghost-btn" href="mailto:smverma@gmail.com?subject=GitaSaar%20Suggestion" data-i18n="emailDirectlyBtn">Email ↗</a>
               </div>
             </div>
 
             <div id="suggestion-success-banner" class="feedback-saved-note hidden">
               <span data-i18n="suggestionSavedMsg">Thank you! Your rating and suggestion were saved.</span>
-              <a id="mailto-after-submit" class="text-link-btn" href="mailto:smverma@gmail.com">Send copy via email app ↗</a>
             </div>
           </form>
         </section>
@@ -315,8 +331,6 @@
         <a href="#whatsapp-section" class="subtle-link" data-nav-tab="whatsapp" data-i18n="waFooterLink">6 AM WhatsApp</a>
         <span aria-hidden="true">·</span>
         <a href="#feedback-section" class="subtle-link" data-nav-tab="feedback" data-i18n="contactNavLink">Contact &amp; Rate</a>
-        <span aria-hidden="true">·</span>
-        <button id="open-waitlist-btn" class="subtle-link-btn" type="button" data-i18n="joinWaitlistBtn">Early Access</button>
       </div>
     </footer>
   </div>
@@ -325,8 +339,12 @@
   <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile sections">
     <button type="button" class="bnav-btn active" data-nav-tab="home">
       <span class="bnav-icon" aria-hidden="true">ॐ</span>
-      <span data-i18n="navHome">Home</span>
+      <span data-i18n="navHome">Today</span>
     </button>
+    <a id="bnav-shlokas-link" href="verses/index.html" class="bnav-btn">
+      <span class="bnav-icon" aria-hidden="true">📖</span>
+      <span data-i18n="navShlokas">Shlokas</span>
+    </a>
     <button type="button" class="bnav-btn" data-nav-tab="path">
       <span class="bnav-icon" aria-hidden="true">🧭</span>
       <span data-i18n="navPath">7-Step</span>
@@ -334,10 +352,6 @@
     <button type="button" class="bnav-btn" data-nav-tab="whatsapp">
       <span class="bnav-icon" aria-hidden="true">💬</span>
       <span data-i18n="navWa">6 AM</span>
-    </button>
-    <button type="button" class="bnav-btn" data-nav-tab="feedback">
-      <span class="bnav-icon" aria-hidden="true">★</span>
-      <span data-i18n="navFeedback">Contact</span>
     </button>
   </nav>
 
@@ -352,6 +366,7 @@
           <li data-i18n="gateBenefit1">20 free daily questions &amp; synced saved verses with Google</li>
           <li data-i18n="gateBenefit2">Track your 7-step Gita learning path across devices</li>
         </ul>
+        <div id="gate-webview-note" class="webview-hint hidden"></div>
         <div class="gate-actions">
           <button id="gate-google-btn" type="button" class="primary-btn full-width gate-google-btn"></button>
           <button id="gate-guest-btn" type="button" class="ghost-btn full-width" data-i18n="gateGuestBtn">Continue as Guest</button>
@@ -474,29 +489,9 @@
     </div>
   </div>
 
-  <!-- Discreet Early Access Waitlist Modal -->
-  <div id="waitlist-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-sm">
-      <div class="modal-head">
-        <div>
-          <h2 data-i18n="waitlistTitle">Sadhaka Plus (Early Access)</h2>
-          <p class="muted-small" data-i18n="waitlistSubtitle">Optional upcoming study journal and higher daily limits. Core study stays free.</p>
-        </div>
-        <button id="close-waitlist" class="icon-close-btn" type="button" aria-label="Close">✕</button>
-      </div>
-      <form id="waitlist-form" class="modal-body">
-        <div class="pref-group">
-          <label for="waitlist-email-input" data-i18n="localEmailLabel">Email</label>
-          <input id="waitlist-email-input" type="email" required maxlength="120" placeholder="you@gmail.com" />
-        </div>
-        <button type="submit" class="primary-btn full-width" data-i18n="waitlistSubmit">Notify Me</button>
-      </form>
-    </div>
-  </div>
-
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="i18n.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="i18n.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

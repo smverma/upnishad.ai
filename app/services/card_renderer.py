@@ -353,7 +353,13 @@ def render_daily_shloka_card(verse: Dict[str, Any], lang: str = "en", day_ordina
     canvas = Image.alpha_composite(canvas, frame_layer)
 
     # Crisp rounded painting inside the gold gallery boundary box (zero blur/feather!)
-    ordinal = day_ordinal if day_ordinal is not None else date.today().toordinal()
+    if day_ordinal is None:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        ordinal = datetime.now(ZoneInfo("Asia/Kolkata")).date().toordinal()
+    else:
+        ordinal = day_ordinal
     available_art = [(p, bias) for p, bias in CARD_ARTWORKS if p.exists()]
     if available_art:
         art_path, focal_bias = available_art[(ordinal - _ART_EPOCH_ORDINAL) % len(available_art)]

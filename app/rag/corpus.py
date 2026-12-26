@@ -187,8 +187,11 @@ class ScriptureCorpus:
         return results
 
     def get_daily_verse(self, focus: str = "daily_verse", target_date: Optional[date] = None) -> Dict[str, Any]:
-        """Deterministic Shloka of the Day seeded by ISO date + focus (0 LLM tokens)."""
-        today = (target_date or date.today()).isoformat()
+        """Deterministic Shloka of the Day seeded by IST ISO date + focus (0 LLM tokens)."""
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        today = (target_date or datetime.now(ZoneInfo("Asia/Kolkata")).date()).isoformat()
         pool = FOCUS_DAILY_POOLS.get(focus, FOCUS_DAILY_POOLS["daily_verse"])
         idx = int(hashlib.sha256(f"{today}:{focus}".encode("utf-8")).hexdigest(), 16) % len(pool)
         verse = self.get_verse(pool[idx])
@@ -196,10 +199,24 @@ class ScriptureCorpus:
 
     @staticmethod
     def normalize_verse_id(raw: str) -> Optional[str]:
-        """Normalizes user or citation strings like 'bg 2:47', 'Gita Chapter 2 Verse 47', 'Isha 1', 'Katha 1.3.3'."""
+        """Normalizes user, citation, or short-URL slug strings like 'bg-2-47', '2-47', 'Gita Chapter 2 Verse 47', 'Isha 1', 'katha-1-3-3'."""
         if not raw:
             return None
         s = raw.strip().strip("[]()").upper()
+        # Normalize hyphenated short slugs: "BG-2-20" -> "BG 2.20", "KATHA-1-3-3" -> "KATHA 1.3.3", "SHLOKA-1" -> "SHLOKA 1"
+        m_slug = re.match(r"^BG[-_ ](\d+)[-_ .:](\d+)$", s)
+        if m_slug:
+            return f"BG {int(m_slug.group(1))}.{int(m_slug.group(2))}"
+        m_num = re.match(r"^(\d+)[-_ .:](\d+)$", s)
+        if m_num:
+            return f"BG {int(m_num.group(1))}.{int(m_num.group(2))}"
+        m_kslug = re.match(r"^KATHA[-_ ](\d+)[-_ .](\d+)[-_ .](\d+)$", s)
+        if m_kslug:
+            return f"KATHA {int(m_kslug.group(1))}.{int(m_kslug.group(2))}.{int(m_kslug.group(3))}"
+        m_sslug = re.match(r"^(ISHA|MANDUKYA|SHLOKA)[-_ ](\d+)$", s)
+        if m_sslug:
+            return f"{m_sslug.group(1)} {int(m_sslug.group(2))}"
+
         # Direct ID match
         if re.match(r"^BG\s+\d+\.\d+$", s):
             return re.sub(r"\s+", " ", s)

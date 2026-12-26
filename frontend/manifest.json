@@ -1,0 +1,23 @@
+{
+  "name": "GitaSaar — Bhagavad Gita & Sacred Shlokas",
+  "short_name": "GitaSaar",
+  "description": "Daily Bhagavad Gita shlokas and practical wisdom in English, Hindi, Marathi, and Gujarati.",
+  "start_url": "/?src=pwa",
+  "display": "standalone",
+  "background_color": "#FAF5EA",
+  "theme_color": "#B85D19",
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

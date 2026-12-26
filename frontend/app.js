@@ -205,12 +205,132 @@
     return String(verseId || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   }
 
+  function shortSlugForVerse(verseId) {
+    const m = String(verseId || "").trim().match(/^BG\s+(\d+)\.(\d+)$/i);
+    if (m) return `${Number(m[1])}-${Number(m[2])}`;
+    return slugifyVerse(verseId) || "2-47";
+  }
+
+  function isInAppWebView() {
+    const ua = navigator.userAgent || "";
+    return /WhatsApp|FBAN|FBAV|Instagram|Line\/|;\s*wv\)/i.test(ua);
+  }
+
+  function getTodayIstIso() {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+    } catch (_) {
+      return new Date().toISOString().slice(0, 10);
+    }
+  }
+
+  const LS_GUEST_STREAK_KEY = "upnishad_guest_streak_v1";
+  const LS_FONT_LG_KEY = "upnishad_font_lg_v1";
+  const LS_REFLECTION_DAY_KEY = "upnishad_reflection_day_v1";
+
+  function touchGuestStreak() {
+    try {
+      const today = getTodayIstIso();
+      const raw = JSON.parse(localStorage.getItem(LS_GUEST_STREAK_KEY) || "null");
+      if (!raw || !raw.lastDate) {
+        const next = { days: 1, lastDate: today };
+        localStorage.setItem(LS_GUEST_STREAK_KEY, JSON.stringify(next));
+        return 1;
+      }
+      if (raw.lastDate === today) return Math.max(1, Number(raw.days) || 1);
+      const d1 = new Date(`${raw.lastDate}T00:00:00Z`);
+      const d2 = new Date(`${today}T00:00:00Z`);
+      const diffDays = Math.round((d2 - d1) / 86400000);
+      const nextDays = diffDays === 1 ? (Number(raw.days) || 1) + 1 : 1;
+      localStorage.setItem(LS_GUEST_STREAK_KEY, JSON.stringify({ days: nextDays, lastDate: today }));
+      return nextDays;
+    } catch (_) {
+      return 1;
+    }
+  }
+
+  function getDisplayStreakDays() {
+    if (state.authenticated && state.user && state.user.streak_days) {
+      return Math.max(1, Number(state.user.streak_days) || 1);
+    }
+    return touchGuestStreak();
+  }
+
+  function isReflectionCheckedToday(verseId) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS_REFLECTION_DAY_KEY) || "null");
+      return Boolean(saved && saved.date === getTodayIstIso() && saved.verseId === verseId);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function markReflectionCheckedToday(verseId) {
+    try {
+      localStorage.setItem(
+        LS_REFLECTION_DAY_KEY,
+        JSON.stringify({ date: getTodayIstIso(), verseId })
+      );
+    } catch (_) {}
+    touchGuestStreak();
+    trackEvent("reflection_check");
+  }
+
+  function trackEvent(eventName) {
+    try {
+      const body = JSON.stringify({ event: eventName });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/event", new Blob([body], { type: "application/json" }));
+        return;
+      }
+      fetch("/api/event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  let gujaratiSerifLoaded = false;
+  function ensureGujaratiSerifFont(lang) {
+    if (lang !== "gu" || gujaratiSerifLoaded) return;
+    gujaratiSerifLoaded = true;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "https://fonts.googleapis.com/css2?family=Noto+Serif+Gujarati:wght@500;600;700&display=swap";
+    document.head.appendChild(link);
+  }
+
+  function initFontScaleToggle() {
+    const btn = document.getElementById("font-scale-btn");
+    const apply = (isLg) => {
+      document.documentElement.classList.toggle("font-lg", isLg);
+      if (btn) btn.setAttribute("aria-pressed", String(isLg));
+    };
+    let saved = false;
+    try { saved = localStorage.getItem(LS_FONT_LG_KEY) === "1"; } catch (_) {}
+    apply(saved);
+    if (btn) {
+      btn.addEventListener("click", () => {
+        const next = !document.documentElement.classList.contains("font-lg");
+        apply(next);
+        try { localStorage.setItem(LS_FONT_LG_KEY, next ? "1" : "0"); } catch (_) {}
+      });
+    }
+  }
+
   function showToast(msg) {
     const el = document.getElementById("toast");
     if (!el) return;
     el.textContent = msg;
     el.classList.remove("hidden");
-    setTimeout(() => el.classList.add("hidden"), 2800);
+    setTimeout(() => el.classList.add("hidden"), 3000);
   }
 
   function authHeaders() {
@@ -401,6 +521,15 @@
         fbEnabled ? t("gateGoogleBtn") : t("signInDemo")
       )}</span>`;
     }
+    const wvNote = document.getElementById("gate-webview-note");
+    if (wvNote) {
+      if (fbEnabled && isInAppWebView()) {
+        wvNote.textContent = t("webviewSigninTip");
+        wvNote.classList.remove("hidden");
+      } else {
+        wvNote.classList.add("hidden");
+      }
+    }
     const modal = document.getElementById("welcome-gate-modal");
     if (modal) modal.classList.remove("hidden");
   }
@@ -433,6 +562,8 @@
     if (!body || !data) return;
     const s = data.summary || {};
 
+    const cacheLabel = s.cache_hit_pct != null ? `${s.cache_hit_pct}%` : "—";
+    const expNote = s.sandbox_expired_count ? ` · ${s.sandbox_expired_count} expired (72h)` : "";
     const kpis = `
       <div class="admin-kpi-grid">
         <div class="admin-kpi">
@@ -448,12 +579,27 @@
         <div class="admin-kpi">
           <div class="admin-kpi-label">6 AM WhatsApp</div>
           <div class="admin-kpi-val">${s.active_whatsapp_subscribers || 0}</div>
-          <div class="muted-small">${data.twilio_configured ? "Twilio live" : "Preview mode"}</div>
+          <div class="muted-small">${data.twilio_configured ? "Twilio live" : "Preview mode"}${expNote}</div>
         </div>
         <div class="admin-kpi">
           <div class="admin-kpi-label">Avg Rating</div>
           <div class="admin-kpi-val">${s.avg_rating ? `${s.avg_rating} ★` : "—"}</div>
           <div class="muted-small">${s.total_feedback || 0} feedback items</div>
+        </div>
+        <div class="admin-kpi">
+          <div class="admin-kpi-label">Zero-LLM Cache Hit</div>
+          <div class="admin-kpi-val">${cacheLabel}</div>
+          <div class="muted-small">${s.ask_cached_today || 0} cached / ${s.ask_live_today || 0} LLM</div>
+        </div>
+        <div class="admin-kpi">
+          <div class="admin-kpi-label">WA Clicks Today</div>
+          <div class="admin-kpi-val">${s.wa_clicks_today || 0}</div>
+          <div class="muted-small">Short /v/ deep-links</div>
+        </div>
+        <div class="admin-kpi">
+          <div class="admin-kpi-label">Shares Today</div>
+          <div class="admin-kpi-val">${s.shares_today || 0}</div>
+          <div class="muted-small">Card &amp; WA shares</div>
         </div>
       </div>
     `;
@@ -542,17 +688,22 @@
       `;
     } else if (state.adminTab === "whatsapp") {
       const rows = (data.whatsapp_subscribers || [])
-        .map(
-          (sub) => `
+        .map((sub) => {
+          const statusLabel = !sub.active
+            ? "Unsubscribed"
+            : sub.sandbox_expired
+              ? "Expired (72h)"
+              : "Active";
+          return `
             <tr>
               <td class="mono">${escapeHtml(sub.phone_masked)}</td>
               <td><span class="admin-pill">${escapeHtml((sub.language || "en").toUpperCase())}</span></td>
-              <td><span class="admin-pill ${sub.active ? "ok" : ""}">${sub.active ? "Active" : "Unsubscribed"}</span></td>
+              <td><span class="admin-pill ${sub.active && !sub.sandbox_expired ? "ok" : ""}">${statusLabel}</span></td>
               <td>${formatTimestamp(sub.subscribed_at)}</td>
               <td>${escapeHtml(sub.last_sent_date || "Not sent yet")}</td>
             </tr>
-          `
-        )
+          `;
+        })
         .join("");
       panelHtml = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -606,10 +757,19 @@
     }
   }
 
+  function pushOverlayHistory(name) {
+    try {
+      if (!window.history.state || window.history.state.gitaOverlay !== name) {
+        window.history.pushState({ gitaOverlay: name }, "");
+      }
+    } catch (_) {}
+  }
+
   function openSavedSheet() {
     closeAllOverlays();
     renderBookmarks();
     document.getElementById("saved-sheet-backdrop").classList.remove("hidden");
+    pushOverlayHistory("saved");
   }
 
   // ------------------------------------------------------------------
@@ -636,6 +796,7 @@
           } else {
             renderAuthHeader();
             renderWelcome();
+            renderInlineSignInBanner();
           }
         });
       });
@@ -690,9 +851,8 @@
         state.idToken = await res.user.getIdToken();
         state.firebasePhotoURL = (res.user && res.user.photoURL) || "";
         await fetchMe();
-        if (!state.prefs.onboarded) openPrefsModal();
       } catch (_) {
-        showToast(t("signInCancelled"));
+        showToast(isInAppWebView() ? t("webviewSigninTip") : t("signInCancelled"));
       }
       return;
     }
@@ -817,6 +977,7 @@
       if (openSheet) {
         document.getElementById("saved-sheet-backdrop").classList.add("hidden");
         document.getElementById("verse-sheet-backdrop").classList.remove("hidden");
+        pushOverlayHistory("verse");
       }
       if (recordProgress && state.authenticated) {
         fetch("/api/study-progress", {
@@ -1039,14 +1200,45 @@
     } else {
       const fbEnabled = state.config.firebase && state.config.firebase.enabled;
       const lbl = fbEnabled ? t("signInGoogle") : t("signInDemo");
+      const shortLbl = t("signInShort") || "Sign in";
       slot.innerHTML = `
         <button id="signin-btn" class="google-signin-btn" type="button">
           ${fbEnabled ? GOOGLE_G_SVG : ""}
-          <span>${escapeHtml(lbl)}</span>
+          <span class="signin-label-full">${escapeHtml(lbl)}</span>
+          <span class="signin-label-short">${escapeHtml(shortLbl)}</span>
         </button>
       `;
       document.getElementById("signin-btn").addEventListener("click", triggerSignIn);
     }
+  }
+
+  function renderInlineSignInBanner() {
+    const banner = document.getElementById("inline-signin-banner");
+    if (!banner) return;
+    if (state.authenticated) {
+      banner.classList.add("hidden");
+      banner.innerHTML = "";
+      return;
+    }
+    const fbEnabled = state.config.firebase && state.config.firebase.enabled;
+    const btnLabel = fbEnabled ? t("inlineSigninBtn") : t("signInDemo");
+    const wvTip =
+      fbEnabled && isInAppWebView()
+        ? `<div class="webview-hint">${escapeHtml(t("webviewSigninTip"))}</div>`
+        : "";
+    banner.innerHTML = `
+      <div class="inline-signin-row">
+        <p class="inline-signin-text">${escapeHtml(t("inlineSigninPrompt"))}</p>
+        <button id="inline-google-signin-btn" type="button" class="inline-signin-cta">
+          ${fbEnabled ? GOOGLE_G_SVG : ""}
+          <span>${escapeHtml(btnLabel)}</span>
+        </button>
+      </div>
+      ${wvTip}
+    `;
+    banner.classList.remove("hidden");
+    const cta = document.getElementById("inline-google-signin-btn");
+    if (cta) cta.addEventListener("click", triggerSignIn);
   }
 
   function renderWelcome() {
@@ -1077,11 +1269,22 @@
 
   function renderDailyCard() {
     if (!state.dailyVerse) return;
+    const lang = state.prefs.language || "en";
+    ensureGujaratiSerifFont(lang);
+
     const lbl = document.getElementById("daily-card-label");
     lbl.textContent = t("dailyCardTitleGuest");
 
+    const streakPill = document.getElementById("hero-streak-pill");
+    if (streakPill) {
+      const days = getDisplayStreakDays();
+      streakPill.textContent = t("sankalpDay").replace("{n}", String(days));
+      streakPill.classList.remove("hidden");
+    }
+
     const refEl = document.getElementById("daily-verse-ref");
-    refEl.textContent = `— ${formatFriendlyRef(state.dailyVerse, state.prefs.language)}`;
+    const friendlyRef = formatFriendlyRef(state.dailyVerse, lang);
+    refEl.textContent = `— ${friendlyRef}`;
     document.getElementById("daily-meaning").textContent = state.dailyVerse.meaning;
 
     const sa = document.getElementById("daily-sanskrit");
@@ -1089,6 +1292,26 @@
 
     document.getElementById("daily-verse-link").onclick = () => openVerseDrawer(state.dailyVerse.id, true, true);
     document.getElementById("daily-share-btn").onclick = () => shareOrDownloadCard(state.dailyVerse);
+
+    const waBtn = document.getElementById("daily-wa-share-btn");
+    if (waBtn) {
+      const origin =
+        window.location.origin && window.location.origin.startsWith("http")
+          ? window.location.origin
+          : "https://gitasaar.cloud.run";
+      const slug = shortSlugForVerse(state.dailyVerse.id);
+      const shortUrl = lang !== "en" ? `${origin}/v/${slug}?l=${encodeURIComponent(lang)}` : `${origin}/v/${slug}`;
+      const waText = `${state.dailyVerse.sanskrit}\n\n${state.dailyVerse.meaning}\n— ${friendlyRef}\n\n${shortUrl}`;
+      waBtn.href = `https://wa.me/?text=${encodeURIComponent(waText)}`;
+      waBtn.onclick = () => trackEvent("share");
+    }
+
+    const bnavShlokas = document.getElementById("bnav-shlokas-link");
+    if (bnavShlokas) {
+      bnavShlokas.href = `verses/index.html?lang=${encodeURIComponent(lang)}`;
+    }
+
+    renderInlineSignInBanner();
   }
 
   function getActiveTrack() {
@@ -1208,10 +1431,19 @@
 
   function renderQuota() {
     const el = document.getElementById("quota-label");
+    if (!el) return;
+    const used = Number(state.quota.used || 0);
+    const limit = Number(state.quota.limit || 5);
+    const remaining = limit - used;
+    if (remaining > 2) {
+      el.classList.add("hidden");
+      return;
+    }
     const tpl = state.authenticated ? t("quotaUser") : t("quotaGuest");
     el.textContent = tpl
-      .replace("{used}", String(state.quota.used || 0))
-      .replace("{limit}", String(state.quota.limit || 5));
+      .replace("{used}", String(used))
+      .replace("{limit}", String(limit));
+    el.classList.remove("hidden");
   }
 
   function buildDeveloperMailto() {
@@ -1343,8 +1575,9 @@
     const isSaved = state.bookmarks.includes(v.id);
     const origin = window.location.origin && window.location.origin.startsWith("http")
       ? window.location.origin
-      : "https://upnishad-ai-492854326301.asia-south1.run.app";
-    const verseUrl = `${origin}/verses/${slugifyVerse(v.id)}.html?lang=${encodeURIComponent(lang)}`;
+      : "https://gitasaar.cloud.run";
+    const shortSlug = shortSlugForVerse(v.id);
+    const verseUrl = lang !== "en" ? `${origin}/v/${shortSlug}?l=${encodeURIComponent(lang)}` : `${origin}/v/${shortSlug}`;
     const waHref = `https://wa.me/?text=${encodeURIComponent(`${v.sanskrit}\n\n${v.meaning}\n— ${friendlyTitle}\n\n${verseUrl}`)}`;
 
     const glossHtml =
@@ -1396,23 +1629,47 @@
          </div>`
       : "";
 
+    const checkedToday = isReflectionCheckedToday(v.id);
+    const reflectionHtml = v.reflection
+      ? `<div class="reflection-box">
+           <div class="msg-box-title">${escapeHtml(t("reflectionLabel"))}</div>
+           <div>${escapeHtml(v.reflection)}</div>
+           <button id="drawer-reflection-btn" type="button" class="reflection-check-btn ${checkedToday ? "done" : ""}">${escapeHtml(
+             checkedToday ? t("reflectionCheckedBtn") : t("reflectionCheckBtn")
+           )}</button>
+         </div>`
+      : "";
+
     container.innerHTML = `
       <div class="drawer-actions">
         <button id="drawer-save-btn" class="ghost-btn" type="button">${escapeHtml(isSaved ? t("savedVerse") : t("saveVerse"))}</button>
         <button id="drawer-share-btn" class="ghost-btn" type="button">${escapeHtml(t("shareCard"))}</button>
-        <a class="ghost-btn" href="${waHref}" target="_blank" rel="noopener">${escapeHtml(t("whatsappShare"))}</a>
+        <a id="drawer-wa-btn" class="ghost-btn" href="${waHref}" target="_blank" rel="noopener">${escapeHtml(t("whatsappShare"))}</a>
       </div>
       ${state.prefs.show_devanagari ? `<div class="sanskrit-block">${escapeHtml(v.sanskrit)}</div>` : ""}
       <div class="meaning-block">${escapeHtml(v.meaning)}</div>
       <div class="iast-block">${escapeHtml(v.iast)}</div>
       ${commentaryHtml}
       ${dailyLifeHtml}
+      ${reflectionHtml}
       ${glossHtml}
       ${crossHtml}
     `;
 
     document.getElementById("drawer-save-btn").addEventListener("click", () => toggleBookmark(v.id));
     document.getElementById("drawer-share-btn").addEventListener("click", () => shareOrDownloadCard(v));
+    const dwa = document.getElementById("drawer-wa-btn");
+    if (dwa) dwa.addEventListener("click", () => trackEvent("share"));
+    const refBtn = document.getElementById("drawer-reflection-btn");
+    if (refBtn) {
+      refBtn.addEventListener("click", () => {
+        markReflectionCheckedToday(v.id);
+        refBtn.classList.add("done");
+        refBtn.textContent = t("reflectionCheckedBtn");
+        renderDailyCard();
+        showToast(t("reflectionCheckedBtn"));
+      });
+    }
     container.querySelectorAll("[data-open-verse]").forEach((btn) => {
       btn.addEventListener("click", () => openVerseDrawer(btn.getAttribute("data-open-verse"), true, true));
     });
@@ -1448,8 +1705,9 @@
     });
   }
 
-  // Shareable Shloka Image Card (Clean image-only share — no extra duplicate text or broken URL!)
+  // Shareable Museum-Framed Shloka Image Card (Zero server CPU + dignified gitasaar.cloud.run attribution!)
   async function shareOrDownloadCard(v) {
+    trackEvent("share");
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
@@ -1462,77 +1720,109 @@
     canvas.height = 1080;
     const ctx = canvas.getContext("2d");
 
-    // Warm heritage gradient background
-    const grad = ctx.createLinearGradient(0, 0, 1080, 1080);
-    grad.addColorStop(0, "#fdf9f2");
-    grad.addColorStop(1, "#efe3cf");
+    // Warm champagne-ivory museum parchment gradient
+    const grad = ctx.createLinearGradient(0, 0, 0, 1080);
+    grad.addColorStop(0, "#fbf4e6");
+    grad.addColorStop(0.55, "#fdf8ee");
+    grad.addColorStop(1, "#f2e4cc");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1080, 1080);
 
-    // Subtle double saffron-gold manuscript border
-    ctx.strokeStyle = "rgba(184, 93, 25, 0.85)";
+    // Double antique-gold rounded museum border
+    const drawRoundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+    drawRoundRect(30, 30, 1020, 1020, 36);
+    ctx.strokeStyle = "rgba(184, 126, 44, 0.85)";
     ctx.lineWidth = 3;
-    ctx.strokeRect(46, 46, 988, 988);
-    ctx.strokeStyle = "rgba(184, 93, 25, 0.25)";
+    ctx.stroke();
+
+    drawRoundRect(46, 46, 988, 988, 26);
+    ctx.strokeStyle = "rgba(201, 152, 72, 0.45)";
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(60, 60, 960, 960);
+    ctx.stroke();
 
-    // Brand header
-    ctx.fillStyle = "#b85d19";
-    ctx.font = "600 30px 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif";
-    ctx.fillText(`ॐ  ${brandLabel}`, 96, 130);
+    // Centered top masthead crest
+    const omChar = lang === "gu" ? "ૐ" : "ॐ";
+    ctx.fillStyle = "#a64b14";
+    ctx.textAlign = "center";
+    ctx.font = "700 32px 'Noto Serif Devanagari', 'Noto Sans Gujarati', Lora, serif";
+    ctx.fillText(`${omChar}  ${brandLabel}`, 540, 118);
 
-    // Auto-fit Sanskrit shloka so ALL lines are completely visible
-    let saFont = 38;
+    // Flanking antique-gold rules
+    ctx.strokeStyle = "rgba(184, 126, 44, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(220, 108); ctx.lineTo(395, 108);
+    ctx.moveTo(685, 108); ctx.lineTo(860, 108);
+    ctx.stroke();
+
+    // Localized scripture reference
+    ctx.fillStyle = "#a64b14";
+    ctx.font = "600 28px Lora, 'Noto Serif Devanagari', 'Noto Sans Gujarati', Georgia, serif";
+    ctx.fillText(friendlyRef, 540, 194);
+
+    // Auto-fit Sanskrit shloka
+    let saFont = 42;
     let saLines = [];
-    while (saFont >= 24) {
-      ctx.font = `600 ${saFont}px 'Noto Sans Devanagari', sans-serif`;
-      saLines = wrapText(ctx, v.sanskrit, 860);
-      if (saLines.length * (saFont + 18) <= 320) break;
+    while (saFont >= 26) {
+      ctx.font = `600 ${saFont}px 'Noto Serif Devanagari', 'Noto Sans Devanagari', serif`;
+      saLines = wrapText(ctx, v.sanskrit, 880);
+      if (saLines.length * (saFont + 20) <= 320) break;
       saFont -= 2;
     }
 
-    const saStartY = 205;
-    const saBlockHeight = saLines.length * (saFont + 18);
-    // Subtle left saffron bar beside Sanskrit
-    ctx.fillStyle = "#b85d19";
-    ctx.fillRect(96, saStartY - saFont + 4, 6, saBlockHeight + 8);
-
-    ctx.fillStyle = "#1f1a15";
-    ctx.font = `600 ${saFont}px 'Noto Sans Devanagari', sans-serif`;
-    let y = saStartY;
+    ctx.fillStyle = "#321206";
+    ctx.font = `600 ${saFont}px 'Noto Serif Devanagari', 'Noto Sans Devanagari', serif`;
+    let y = 278;
     for (const line of saLines) {
-      ctx.fillText(line, 122, y);
-      y += saFont + 18;
+      ctx.fillText(line, 540, y);
+      y += saFont + 20;
     }
 
-    // Divider accent
-    y += 22;
-    ctx.fillStyle = "rgba(184, 93, 25, 0.35)";
-    ctx.fillRect(96, y, 110, 3);
-    y += 48;
+    // Center antique-gold diamond ornament
+    y += 12;
+    ctx.strokeStyle = "rgba(200, 146, 60, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(420, y); ctx.lineTo(525, y);
+    ctx.moveTo(555, y); ctx.lineTo(660, y);
+    ctx.stroke();
+    ctx.fillStyle = "#c8923c";
+    ctx.beginPath();
+    ctx.moveTo(540, y - 6); ctx.lineTo(546, y); ctx.lineTo(540, y + 6); ctx.lineTo(534, y);
+    ctx.closePath();
+    ctx.fill();
+    y += 60;
 
-    // Auto-fit localized meaning so complete text fits cleanly above footer
-    ctx.fillStyle = "#3a3128";
-    let fontSize = 31;
+    // Auto-fit localized meaning
+    ctx.fillStyle = "#241a13";
+    let fontSize = 33;
     let lines = [];
-    const maxMeaningY = 910;
-    while (fontSize >= 20) {
-      ctx.font = `400 ${fontSize}px Lora, 'Noto Sans Devanagari', 'Noto Sans Gujarati', Georgia, serif`;
-      lines = wrapText(ctx, v.meaning, 888);
-      if (y + lines.length * (fontSize + 14) <= maxMeaningY) break;
+    const maxMeaningY = 930;
+    while (fontSize >= 22) {
+      ctx.font = `500 ${fontSize}px Lora, 'Noto Serif Devanagari', 'Noto Sans Gujarati', Georgia, serif`;
+      lines = wrapText(ctx, v.meaning, 890);
+      if (y + lines.length * (fontSize + 15) <= maxMeaningY) break;
       fontSize -= 2;
     }
     for (const line of lines) {
       if (y > maxMeaningY) break;
-      ctx.fillText(line, 96, y);
-      y += fontSize + 14;
+      ctx.fillText(line, 540, y);
+      y += fontSize + 15;
     }
 
-    // Quiet scripture attribution at bottom
-    ctx.fillStyle = "#8a4612";
-    ctx.font = "600 25px Lora, 'Noto Sans Devanagari', 'Noto Sans Gujarati', Georgia, serif";
-    ctx.fillText(`— ${friendlyRef}`, 96, 980);
+    // Dignified subtle watermark for word-of-mouth discovery
+    ctx.fillStyle = "rgba(122, 74, 26, 0.85)";
+    ctx.font = "600 22px 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif";
+    ctx.fillText("Free 6 AM Shloka  •  gitasaar.cloud.run", 540, 1004);
+    ctx.textAlign = "start";
 
     const filename = `${slug}-gitasaar.png`;
     canvas.toBlob(async (blob) => {
@@ -1540,7 +1830,6 @@
         const file = new File([blob], filename, { type: "image/png" });
         if (navigator.canShare({ files: [file] })) {
           try {
-            // Share ONLY the image file — no duplicate text paragraph or URL cluttering WhatsApp!
             await navigator.share({ files: [file] });
             return;
           } catch (err) {
@@ -1685,7 +1974,8 @@
   // ------------------------------------------------------------------
   document.addEventListener("DOMContentLoaded", async () => {
     loadLocalState();
-    initHeroBackdropRotation();
+    initFontScaleToggle();
+    if (window.innerWidth > 880) initHeroBackdropRotation();
 
     // Mobile Tabbed App Shell & Desktop Smooth Jump Controller
     const setActiveTab = (tabName, scrollDesktop = true) => {
@@ -1724,9 +2014,11 @@
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "deep" || params.get("mode") === "deep_dive") state.prefs.depth = "deep";
-    if (["en", "hi", "mr", "gu"].includes(params.get("lang"))) {
-      state.urlLangOverride = params.get("lang");
+    const urlLang = params.get("lang") || params.get("l");
+    if (["en", "hi", "mr", "gu"].includes(urlLang)) {
+      state.urlLangOverride = urlLang;
       state.prefs.language = state.urlLangOverride;
+      saveLocalState();
     }
 
     document.getElementById("lang-select").addEventListener("change", async (e) => {
@@ -1881,18 +2173,25 @@
             data.phone_masked || phone
           );
           if (banner) {
+            const v = state.dailyVerse;
+            const langNow = (waLangSel && waLangSel.value) || state.prefs.language || "en";
+            const refTxt = v ? formatFriendlyRef(v, langNow) : "GitaSaar";
+            const origin = window.location.origin && window.location.origin.startsWith("http")
+              ? window.location.origin
+              : "https://gitasaar.cloud.run";
+            const slug = v ? shortSlugForVerse(v.id) : "2-47";
+            const shareUrl = langNow !== "en" ? `${origin}/v/${slug}?l=${langNow}` : `${origin}/v/${slug}`;
+            const waNowText = v
+              ? `${v.sanskrit}\n\n${v.meaning}\n— ${refTxt}\n\n${shareUrl}`
+              : shareUrl;
+            const waNowHref = `https://wa.me/?text=${encodeURIComponent(waNowText)}`;
             if (isLive) {
-              banner.innerHTML = `<span>${escapeHtml(msg)}</span><a class="text-link-btn" href="${escapeHtml(
+              banner.innerHTML = `<span>${escapeHtml(msg)}</span> <a class="text-link-btn" href="${waNowHref}" target="_blank" rel="noopener">${escapeHtml(
+                t("shareTodayBtn")
+              )}</a> · <a class="subtle-link" href="${escapeHtml(
                 data.unsubscribe_url
               )}" target="_blank" rel="noopener">${escapeHtml(t("waUnsubLinkLabel"))}</a>`;
             } else {
-              const v = state.dailyVerse;
-              const langNow = (waLangSel && waLangSel.value) || state.prefs.language || "en";
-              const refTxt = v ? formatFriendlyRef(v, langNow) : "GitaSaar";
-              const waNowText = v
-                ? `${v.sanskrit}\n\n${v.meaning}\n— ${refTxt}\n\n${window.location.origin}/?lang=${langNow}`
-                : `${window.location.origin}/?lang=${langNow}`;
-              const waNowHref = `https://wa.me/?text=${encodeURIComponent(waNowText)}`;
               banner.innerHTML = `<span>${escapeHtml(msg)}</span><a class="text-link-btn" href="${waNowHref}" target="_blank" rel="noopener">${escapeHtml(
                 t("waTryNowBtn")
               )}</a>`;
@@ -1909,14 +2208,26 @@
       });
     }
 
-    // Session Duration Beacons (low-write: only on hide/exit + every 2 min while active)
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") sendSessionHeartbeat(false);
-    });
+    // Session Duration Beacons (free-tier safe: only on pagehide + max once every 30 min while active!)
     window.addEventListener("pagehide", () => sendSessionHeartbeat(false));
     setInterval(() => {
       if (document.visibilityState === "visible") sendSessionHeartbeat(false);
-    }, 120000);
+    }, 1800000);
+
+    // Android hardware Back button cleanly closes open Verse / Saved sheets
+    window.addEventListener("popstate", () => {
+      const hasOpenOverlay = [
+        "verse-sheet-backdrop",
+        "saved-sheet-backdrop",
+        "prefs-modal",
+        "local-auth-modal",
+        "admin-modal",
+      ].some((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains("hidden");
+      });
+      if (hasOpenOverlay) closeAllOverlays();
+    });
 
     document.getElementById("open-saved-btn").addEventListener("click", openSavedSheet);
     document.getElementById("close-verse-sheet").addEventListener("click", closeAllOverlays);
@@ -1969,35 +2280,46 @@
       closeAllOverlays();
     });
 
-    document.getElementById("close-local-auth").addEventListener("click", closeAllOverlays);
-    document.getElementById("local-auth-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = document.getElementById("local-name-input").value.trim();
-      const email = document.getElementById("local-email-input").value.trim();
-      if (!name) return;
-      const asciiSlug = (email || name).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
-      const uniqueSuffix = Math.random().toString(36).slice(2, 8);
-      const uid = asciiSlug ? `${asciiSlug}_${uniqueSuffix}` : `friend_${uniqueSuffix}`;
-      state.localUser = { uid, firstName: name, email };
-      saveLocalState();
-      closeAllOverlays();
-      await fetchMe();
-      if (!state.prefs.onboarded) openPrefsModal();
-    });
+    const closeLocalAuth = document.getElementById("close-local-auth");
+    if (closeLocalAuth) closeLocalAuth.addEventListener("click", closeAllOverlays);
+    const localAuthForm = document.getElementById("local-auth-form");
+    if (localAuthForm) {
+      localAuthForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("local-name-input").value.trim();
+        const email = document.getElementById("local-email-input").value.trim();
+        if (!name) return;
+        const asciiSlug = (email || name).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
+        const uniqueSuffix = Math.random().toString(36).slice(2, 8);
+        const uid = asciiSlug ? `${asciiSlug}_${uniqueSuffix}` : `friend_${uniqueSuffix}`;
+        state.localUser = { uid, firstName: name, email };
+        saveLocalState();
+        closeAllOverlays();
+        await fetchMe();
+      });
+    }
 
-    document.getElementById("open-waitlist-btn").addEventListener("click", () => {
-      closeAllOverlays();
-      document.getElementById("waitlist-modal").classList.remove("hidden");
-    });
-    document.getElementById("close-waitlist").addEventListener("click", closeAllOverlays);
-    document.getElementById("waitlist-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const email = document.getElementById("waitlist-email-input").value.trim();
-      if (!email) return;
-      await sendFeedback("waitlist", "", email);
-      document.getElementById("waitlist-email-input").value = "";
-      closeAllOverlays();
-    });
+    const openWaitlistBtn = document.getElementById("open-waitlist-btn");
+    const closeWaitlistBtn = document.getElementById("close-waitlist");
+    const waitlistForm = document.getElementById("waitlist-form");
+    if (openWaitlistBtn) {
+      openWaitlistBtn.addEventListener("click", () => {
+        closeAllOverlays();
+        const wm = document.getElementById("waitlist-modal");
+        if (wm) wm.classList.remove("hidden");
+      });
+    }
+    if (closeWaitlistBtn) closeWaitlistBtn.addEventListener("click", closeAllOverlays);
+    if (waitlistForm) {
+      waitlistForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("waitlist-email-input").value.trim();
+        if (!email) return;
+        await sendFeedback("waitlist", "", email);
+        document.getElementById("waitlist-email-input").value = "";
+        closeAllOverlays();
+      });
+    }
 
     await Promise.all([fetchConfig(), fetchTracks()]);
     const devPill = document.getElementById("dev-email-pill");

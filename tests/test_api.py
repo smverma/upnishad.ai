@@ -376,6 +376,35 @@ def test_twilio_sandbox_and_webhook_auto_subscribe(tmp_path):
     assert rag_engine._store_instance.get_whatsapp_subscriber("+919800000003") is None
 
 
+def test_day2_short_deeplink_reflection_and_telemetry(tmp_path):
+    _reset_isolated_store(tmp_path)
+    client = TestClient(app)
+
+    # 1. Short /v/2-20?l=hi deep-link redirects cleanly and records wa_click
+    r = client.get("/v/2-20?l=hi", follow_redirects=False)
+    assert r.status_code == 302
+    assert r.headers["location"] == "/?verse=BG%202.20&lang=hi&src=wa"
+
+    # 2. Localized verse endpoint returns curated 4-language reflection
+    v = client.get("/api/verse/BG%202.20?lang=hi")
+    assert v.status_code == 200
+    v_data = v.json()
+    assert v_data.get("reflection")
+
+    # 3. Lightweight telemetry event endpoint increments daily metrics & Twilio 63015 marks sandbox_expired
+    ev = client.post("/api/event", json={"event": "share"})
+    assert ev.status_code == 200 and ev.json()["recorded"] is True
+    metrics = rag_engine._store_instance.get_metrics_today()
+    assert metrics.get("wa_click", 0) >= 1
+    assert metrics.get("share", 0) >= 1
+
+    sub = rag_engine._store_instance.subscribe_whatsapp(phone="+919800000099", language="hi")
+    rag_engine._store_instance.record_whatsapp_error(sub["phone_hash"], error_code="63015", error_msg="Outside window")
+    updated = rag_engine._store_instance.get_whatsapp_subscriber("+919800000099")
+    assert updated["sandbox_expired"] is True
+    assert updated["last_error_code"] == "63015"
+
+
 
 
 

@@ -2228,3 +2228,461 @@ a:hover {
     font-size: 0.85rem;
   }
 }
+
+/* ==================================================================
+ * Day 2 UX Polish: Elder-First Typography, Museum Frame, 44px Tap
+ * Compliance, Inline Google Sign-In Ramp & Zero 390px Overflow
+ * ================================================================== */
+html, body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+/* Warm Heritage Serif for Sanskrit & Devanagari Shlokas */
+.daily-sanskrit-preview,
+.sanskrit-block {
+  font-family: 'Noto Serif Devanagari', 'Noto Sans Devanagari', 'Lora', Georgia, serif;
+}
+
+/* Elder-Friendly A+ Large Text Scale Toggle */
+html.font-lg {
+  font-size: 118%;
+}
+
+.font-scale-btn {
+  font-weight: 700;
+  font-size: 0.84rem;
+  letter-spacing: -0.02em;
+  min-width: 40px;
+  min-height: 38px;
+  justify-content: center;
+}
+
+.font-scale-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fffaf3;
+  border-color: var(--accent);
+}
+
+/* Subtle Double Antique-Gold Museum Frame on Hero Shloka Card (Matches 6 AM WhatsApp Card!) */
+.hero-shloka-card {
+  background: linear-gradient(180deg, #fbf4e6 0%, #fdf8ee 55%, #f5e9d3 100%);
+  border: 1.5px solid rgba(184, 126, 44, 0.55);
+  box-shadow:
+    inset 0 0 0 5px #fbf4e6,
+    inset 0 0 0 6px rgba(201, 152, 72, 0.35),
+    0 12px 28px rgba(24, 16, 8, 0.22);
+}
+
+.shloka-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #8a4612;
+  background: rgba(184, 93, 25, 0.12);
+  border: 1px solid rgba(184, 93, 25, 0.25);
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* Crisp Tactile Shloka Actions (Zero Wrapping / 44px Accessible Hit Area) */
+.shloka-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(184, 126, 44, 0.22);
+}
+
+.shloka-action-primary,
+.shloka-action-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.shloka-action-primary {
+  background: #b85d19;
+  color: #fffaf3;
+  border: 1px solid #b85d19;
+}
+
+.shloka-action-primary:hover {
+  background: #9f4d12;
+}
+
+.shloka-action-ghost {
+  background: rgba(255, 255, 255, 0.82);
+  color: #6b3a12;
+  border: 1px solid rgba(184, 126, 44, 0.35);
+}
+
+.shloka-action-ghost:hover {
+  background: #ffffff;
+  border-color: #b85d19;
+  text-decoration: none;
+}
+
+/* Non-Blocking Inline Google Sign-In Ramp (So WhatsApp Visitors Can Always Sign In!) */
+.inline-signin-banner {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px dashed rgba(184, 93, 25, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inline-signin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.inline-signin-text {
+  font-size: 0.82rem;
+  color: #4b3d30;
+  line-height: 1.4;
+  margin: 0;
+  flex: 1;
+  min-width: 160px;
+}
+
+.inline-signin-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f1a15;
+  border: 1px solid rgba(42, 32, 20, 0.18);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(32, 24, 14, 0.06);
+}
+
+.inline-signin-cta:hover {
+  border-color: #b85d19;
+  background: #fffcf7;
+}
+
+.webview-hint {
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: #7a4a1a;
+  background: #fff4e0;
+  border: 1px solid rgba(184, 126, 44, 0.3);
+  border-radius: 9px;
+  padding: 7px 10px;
+}
+
+/* Reflection Check-In Card Inside Verse Drawer */
+.reflection-box {
+  background: #fdf6e9;
+  border: 1px solid rgba(184, 126, 44, 0.32);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reflection-check-btn {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(184, 93, 25, 0.4);
+  background: #ffffff;
+  color: #8a4612;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reflection-check-btn.done {
+  background: #e6f4ea;
+  border-color: #34a853;
+  color: #137333;
+}
+
+/* Fix Drawer & Chat <ol>/<ul> Indentation Inside .msg-box */
+.msg-box ol,
+.msg-box ul {
+  margin: 6px 0 4px;
+  padding-left: 24px;
+}
+
+.msg-box li {
+  margin-bottom: 5px;
+}
+
+/* 44px Accessible Tap Targets */
+.icon-close-btn {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.star-btn {
+  min-width: 38px;
+  min-height: 38px;
+}
+
+.wa-mobile-contact-link {
+  display: none;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Mobile Bottom Nav Link Reset */
+a.bnav-btn {
+  text-decoration: none;
+}
+
+@media (max-width: 880px) {
+  body {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Remove duplicated 2x2 Quick Hub on mobile (bottom nav already gives 1-tap access!) */
+  body[data-active-tab="home"] #quick-hub[data-mobile-view="home"],
+  #quick-hub {
+    display: none !important;
+  }
+
+  .wa-mobile-contact-link {
+    display: block;
+  }
+
+  /* Elevate Shloka of the Day FIRST on Mobile — Seamless Continuity From 6 AM WhatsApp Card! */
+  .hero-shloka-card {
+    order: 1;
+    padding: 15px 15px 14px;
+    gap: 10px;
+  }
+
+  .hero-greeting-row {
+    order: 2;
+    margin-top: 2px;
+  }
+
+  .ask-card {
+    order: 3;
+  }
+
+  .starter-chips {
+    order: 4;
+  }
+
+  /* Elder-Friendly Mobile Indic Reading Sizes & Zero iOS Auto-Zoom (>=16px inputs) */
+  .daily-sanskrit-preview {
+    font-size: 1.12rem;
+    line-height: 1.82;
+    padding: 10px 12px;
+  }
+
+  .daily-meaning {
+    font-size: 1.02rem;
+    line-height: 1.62;
+  }
+
+  .sanskrit-block {
+    font-size: 1.16rem;
+    line-height: 1.85;
+  }
+
+  .meaning-block {
+    font-size: 1.05rem;
+    line-height: 1.68;
+  }
+
+  .ask-form input,
+  #wa-phone-input,
+  #suggestion-note,
+  #suggestion-email,
+  .path-select,
+  .lang-select {
+    font-size: 16px;
+  }
+
+  .chip-btn {
+    font-size: 0.84rem;
+    padding: 8px 13px;
+    min-height: 38px;
+  }
+
+  /* Fix 7-Step Dropdown & Horizontal Stepper Overflow on 390px Phones */
+  .guided-path-card {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .path-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .path-header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .path-select {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    text-overflow: ellipsis;
+  }
+
+  .path-stepper {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 6px 8px;
+    margin: 0 -4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .path-stepper::-webkit-scrollbar {
+    display: none;
+  }
+
+  .step-node {
+    flex: 0 0 88px;
+    min-width: 88px;
+    padding: 6px 4px;
+  }
+
+  .step-caption {
+    font-size: 0.74rem;
+    line-height: 1.3;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Prevent Bottom Nav from Occluding Footer on Feedback Tab */
+  body[data-active-tab="feedback"] footer[data-mobile-view="feedback"] {
+    padding-bottom: 24px;
+    margin-bottom: 12px;
+  }
+
+  .bnav-btn {
+    font-size: 0.76rem;
+    min-height: 46px;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Zero Topbar Overflow on 360px & 390px Phones */
+  .topbar {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .brand {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+  }
+
+  .header-actions {
+    gap: 5px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  .lang-select {
+    padding: 6px 8px;
+    font-size: 0.82rem;
+    max-width: 86px;
+    min-height: 38px;
+  }
+
+  .icon-pill-btn {
+    padding: 6px 9px;
+    min-height: 38px;
+  }
+
+  .google-signin-btn {
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    min-height: 38px;
+    gap: 5px;
+  }
+
+  .google-signin-btn .signin-label-full {
+    display: none;
+  }
+
+  .google-signin-btn .signin-label-short {
+    display: inline;
+  }
+
+  .shloka-actions {
+    gap: 6px;
+  }
+
+  .shloka-action-primary,
+  .shloka-action-ghost {
+    font-size: 0.82rem;
+    padding: 7px 11px;
+  }
+}
+
+@media (min-width: 601px) {
+  .google-signin-btn .signin-label-short {
+    display: none;
+  }
+}
