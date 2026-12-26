@@ -1,14 +1,18 @@
-"""Hardened WhatsApp webhook & daily 6:00 AM IST Shloka broadcast handler.
+"""Hardened WhatsApp webhook, Twilio Sandbox auto-subscriber & daily 6:00 AM IST Shloka broadcast handler.
 
 Supports:
-- Incoming Twilio WhatsApp webhook with signature validation & STOP/UNSUBSCRIBE handling
+- Automatic discovery & subscription of anyone who joins the Twilio WhatsApp Sandbox
+  (`join <sandbox-word>`) via Twilio inbound message log sync (respecting STOP opt-outs!)
+- Incoming Twilio WhatsApp webhook with signature validation, instant auto-subscription,
+  in-chat language switching (English / Hindi / Marathi / Gujarati), & STOP/UNSUBSCRIBE handling
 - Outbound proactive WhatsApp messages with heritage Shloka background image (`media_url`),
-  1-tap deep-link to Upnishad.ai, and 1-tap unsubscribe URL
+  1-tap deep-link to GitaSaar, and 1-tap unsubscribe URL
 """
 
 import asyncio
-from datetime import date
+from datetime import date, datetime, timezone
 import os
+import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 from xml.sax.saxutils import escape
@@ -20,11 +24,53 @@ from app.rag.engine import ask_question, get_corpus, get_store
 
 STOP_WORDS = {"stop", "unsubscribe", "cancel", "end", "quit", "बंद", "थांबवा", "બંધ"}
 
+GREETING_WORDS = {
+    "hi", "hello", "hey", "namaste", "namaskar", "om", "aum", "ॐ", "नमस्ते", "नमस्कार",
+    "start", "subscribe", "shloka", "gita", "geeta", "gitasaar", "गीतासार", "ગીતાસાર",
+}
+
+LANGUAGE_COMMANDS = {
+    "en": "en",
+    "english": "en",
+    "eng": "en",
+    "hi": "hi",
+    "hindi": "hi",
+    "हिन्दी": "hi",
+    "हिंदी": "hi",
+    "mr": "mr",
+    "marathi": "mr",
+    "मराठी": "mr",
+    "gu": "gu",
+    "gujarati": "gu",
+    "gujrati": "gu",
+    "ગુજરાતી": "gu",
+}
+
 MORNING_GREETINGS = {
     "en": "Suprabhatam! Here is your 6:00 AM Shloka from GitaSaar",
     "hi": "सुप्रभात! आज सुबह का पावन श्लोक — गीतासार (GitaSaar)",
     "mr": "शुभ सकाळ! आजचा पावन श्लोक — गीतासार (GitaSaar)",
     "gu": "સુપ્રભાત! આજનો પાવન શ્લોક — ગીતાસાર (GitaSaar)",
+}
+
+WELCOME_SUBSCRIBED = {
+    "en": (
+        "ॐ Namaste! You're now subscribed to daily 6:00 AM IST GitaSaar shlokas.\n"
+        "Reply *Hindi*, *Marathi*, *Gujarati*, or *English* anytime to switch language, "
+        "or ask any Bhagavad Gita question right here! (Reply STOP anytime to unsubscribe.)"
+    ),
+    "hi": (
+        "ॐ नमस्ते! अब आपको प्रतिदिन सुबह 6:00 बजे गीतासार (GitaSaar) से पावन श्लोक मिलेगा।\n"
+        "भाषा बदलने के लिए *Hindi*, *Marathi*, *Gujarati* या *English* लिखें, या कोई भी गीता प्रश्न यहीं पूछें! (बंद करने के लिए STOP लिखें।)"
+    ),
+    "mr": (
+        "ॐ नमस्कार! आता तुम्हाला दररोज सकाळी ६:०० वाजता गीतासार (GitaSaar) कडून पावन श्लोक मिळेल.\n"
+        "भाषा बदलण्यासाठी *Marathi*, *Hindi*, *Gujarati* किंवा *English* पाठवा, किंवा कोणताही गीता प्रश्न येथे विचारा! (बंद करण्यासाठी STOP पाठवा.)"
+    ),
+    "gu": (
+        "ॐ નમસ્તે! હવે તમને દરરોજ સવારે ૬:૦૦ વાગ્યે ગીતાસાર (GitaSaar) તરફથી પાવન શ્લોક મળશે.\n"
+        "ભાષા બદલવા *Gujarati*, *Hindi*, *Marathi* અથવા *English* લખો, અથવા કોઈપણ ગીતા પ્રશ્ન અહીં પૂછો! (બંધ કરવા STOP લખો.)"
+    ),
 }
 
 VISIT_LABELS = {
@@ -40,6 +86,17 @@ UNSUB_LABELS = {
     "mr": "सदस्यता बंद करा (किंवा STOP पाठवा):",
     "gu": "સબસ્ક્રિપ્શન બંધ કરો (અથવા STOP લખો):",
 }
+
+
+def _detect_language_from_message(msg: str, default: str = "en") -> str:
+    clean = (msg or "").strip().lower()
+    if clean in LANGUAGE_COMMANDS:
+        return LANGUAGE_COMMANDS[clean]
+    if re.search(r"[\u0A80-\u0AFF]", msg or ""):
+        return "gu"
+    if re.search(r"[\u0900-\u097F]", msg or ""):
+        return "hi"
+    return default
 
 
 def get_twilio_client():
@@ -88,28 +145,124 @@ def _build_twiml_xml(body_text: str) -> str:
 
 
 async def handle_whatsapp_message(request: Request, form_data: Any) -> str:
-    """Handles incoming WhatsApp messages via Twilio webhook and returns valid TwiML XML."""
+    """Handles incoming WhatsApp messages via Twilio webhook with auto-subscribe & language switching."""
     _verify_twilio_signature(request, form_data)
 
     incoming_msg = str(form_data.get("Body", "")).strip()
     from_phone = str(form_data.get("From", "")).strip()
+    lower_msg = incoming_msg.lower()
+    store = get_store()
 
-    if incoming_msg.lower() in STOP_WORDS:
+    if lower_msg in STOP_WORDS:
         if from_phone:
-            get_store().unsubscribe_whatsapp_by_phone(from_phone)
+            store.unsubscribe_whatsapp_by_phone(from_phone)
         return _build_twiml_xml(
             "You have been unsubscribed from daily 6:00 AM GitaSaar shlokas. "
-            "You can re-subscribe anytime on GitaSaar."
+            "You can re-subscribe anytime by replying START or visiting GitaSaar."
         )
 
-    if not incoming_msg:
-        return _build_twiml_xml(
-            "Namaste! Ask any question about the Bhagavad Gita or famous Sanskrit shlokas (e.g., BG 2.47 or Asato Ma Sadgamaya)."
-        )
+    existing = store.get_whatsapp_subscriber(from_phone) if from_phone else None
+    current_lang = (existing or {}).get("language") or _detect_language_from_message(incoming_msg, default="en")
 
-    result = await asyncio.to_thread(ask_question, incoming_msg, mode="practical", language="en")
+    # 1. Explicit language switch (e.g. "Hindi", "Marathi", "Gujarati", "English")
+    if lower_msg in LANGUAGE_COMMANDS:
+        new_lang = LANGUAGE_COMMANDS[lower_msg]
+        if from_phone:
+            store.subscribe_whatsapp(
+                phone=from_phone,
+                language=new_lang,
+                focus=(existing or {}).get("focus") or "daily_verse",
+                uid=(existing or {}).get("uid") or "whatsapp_auto",
+            )
+        verse = get_corpus().get_daily_verse(focus="daily_verse")
+        meaning = verse.get(new_lang) or verse.get("en") or ""
+        reply = f"{WELCOME_SUBSCRIBED[new_lang]}\n\n{verse['sanskrit']}\n\n{meaning}"
+        return _build_twiml_xml(reply[:1500])
+
+    # 2. Sandbox join / greeting / empty message -> auto-subscribe & welcome!
+    is_join_or_greeting = (
+        not incoming_msg
+        or lower_msg.startswith("join ")
+        or lower_msg in GREETING_WORDS
+    )
+    if is_join_or_greeting:
+        if from_phone:
+            store.subscribe_whatsapp(
+                phone=from_phone,
+                language=current_lang,
+                focus=(existing or {}).get("focus") or "daily_verse",
+                uid=(existing or {}).get("uid") or "whatsapp_auto",
+            )
+        verse = get_corpus().get_daily_verse(focus="daily_verse")
+        meaning = verse.get(current_lang) or verse.get("en") or ""
+        reply = f"{WELCOME_SUBSCRIBED[current_lang]}\n\n{verse['sanskrit']}\n\n{meaning}"
+        return _build_twiml_xml(reply[:1500])
+
+    # 3. Normal Gita question -> silently auto-subscribe brand-new users (respecting prior STOP opt-outs)
+    if from_phone and existing is None:
+        store.subscribe_whatsapp(phone=from_phone, language=current_lang, focus="daily_verse", uid="whatsapp_auto")
+
+    result = await asyncio.to_thread(ask_question, incoming_msg, mode="practical", language=current_lang)
     reply_text = _format_whatsapp_reply(result)
     return _build_twiml_xml(reply_text)
+
+
+def sync_twilio_sandbox_subscribers(client: Any, from_fmt: str, store: Any) -> int:
+    """Auto-subscribes anyone who joined the Twilio WhatsApp Sandbox (`join ...`) via inbound log sync."""
+    auto_added = 0
+    try:
+        recent = client.messages.list(to=from_fmt, limit=100)
+    except Exception as exc:
+        print(f"Twilio inbound sync skipped: {exc}")
+        return 0
+
+    # Messages are returned newest-first; track the most recent inbound message per sender
+    latest_by_phone: Dict[str, Any] = {}
+    for msg in recent:
+        direction = (getattr(msg, "direction", "") or "").lower()
+        sender = (getattr(msg, "from_", "") or "").strip()
+        if direction != "inbound" or not sender or sender == from_fmt:
+            continue
+        if sender not in latest_by_phone:
+            latest_by_phone[sender] = msg
+
+    for sender, msg in latest_by_phone.items():
+        body = (getattr(msg, "body", "") or "").strip()
+        lower = body.lower()
+        existing = store.get_whatsapp_subscriber(sender)
+
+        if lower in STOP_WORDS:
+            if existing and existing.get("active"):
+                store.unsubscribe_whatsapp_by_phone(sender)
+            continue
+
+        msg_dt = getattr(msg, "date_sent", None) or getattr(msg, "date_created", None)
+        if existing is None:
+            lang = _detect_language_from_message(body, default="en")
+            store.subscribe_whatsapp(phone=sender, language=lang, focus="daily_verse", uid="twilio_sandbox_auto")
+            auto_added += 1
+        elif not existing.get("active"):
+            # Respect prior unsubscribe unless user explicitly re-joined AFTER unsubscribing
+            unsub_iso = existing.get("unsubscribed_at") or ""
+            rejoined_after = False
+            if (lower.startswith("join ") or lower in ("start", "subscribe")) and msg_dt and unsub_iso:
+                try:
+                    unsub_dt = datetime.fromisoformat(unsub_iso.replace("Z", "+00:00"))
+                    if msg_dt.tzinfo is None:
+                        msg_dt = msg_dt.replace(tzinfo=timezone.utc)
+                    rejoined_after = msg_dt > unsub_dt
+                except Exception:
+                    rejoined_after = False
+            if rejoined_after:
+                lang = existing.get("language") or _detect_language_from_message(body, default="en")
+                store.subscribe_whatsapp(phone=sender, language=lang, focus=existing.get("focus") or "daily_verse", uid=existing.get("uid") or "twilio_sandbox_auto")
+                auto_added += 1
+        elif lower in LANGUAGE_COMMANDS:
+            new_lang = LANGUAGE_COMMANDS[lower]
+            if existing.get("language") != new_lang:
+                store.subscribe_whatsapp(phone=sender, language=new_lang, focus=existing.get("focus") or "daily_verse", uid=existing.get("uid") or "twilio_sandbox_auto")
+
+    return auto_added
 
 
 def send_whatsapp_message(
@@ -187,7 +340,7 @@ def send_daily_whatsapp_broadcast(
     twilio_token: Optional[str] = None,
     twilio_from: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Broadcasts today's Shloka + heritage background image to all active WhatsApp subscribers."""
+    """Syncs Twilio Sandbox joiners & broadcasts today's Shloka + heritage artwork to all active subscribers."""
     cfg = get_settings()
     store = get_store()
     corpus = get_corpus()
@@ -197,6 +350,13 @@ def send_daily_whatsapp_broadcast(
     token = (twilio_token or cfg.twilio_auth_token or "").strip()
     sender = (twilio_from or cfg.twilio_from_number or "").strip()
     twilio_ready = bool(sid and token and sender)
+
+    auto_subscribed = 0
+    if twilio_ready and not dry_run:
+        from twilio.rest import Client
+
+        from_fmt = sender if sender.startswith("whatsapp:") else f"whatsapp:{sender}"
+        auto_subscribed = sync_twilio_sandbox_subscribers(Client(sid, token), from_fmt, store)
 
     subscribers = store.list_active_whatsapp_subscribers(limit=500)
     sent = 0
@@ -249,6 +409,7 @@ def send_daily_whatsapp_broadcast(
         "date": today_iso,
         "twilio_configured": twilio_ready,
         "dry_run": dry_run or not twilio_ready,
+        "auto_subscribed_from_twilio": auto_subscribed,
         "total_active_subscribers": len(subscribers),
         "sent": sent,
         "skipped": skipped,

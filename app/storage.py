@@ -452,6 +452,21 @@ class StateStore:
 
         return hashlib.sha256(phone.encode("utf-8")).hexdigest()[:32]
 
+    def get_whatsapp_subscriber(self, raw_phone: str) -> Optional[Dict[str, Any]]:
+        try:
+            norm_phone = self.normalize_phone(raw_phone)
+        except ValueError:
+            return None
+        p_hash = self._phone_hash(norm_phone)
+        if self._firestore_client is not None:
+            snap = self._firestore_client.collection("whatsapp_subscribers").document(p_hash).get()
+            return snap.to_dict() if snap.exists else None
+        with self._local_conn() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM whatsapp_subscribers WHERE phone_hash = ?", (p_hash,)
+            ).fetchone()
+            return json.loads(row[0]) if row else None
+
     def subscribe_whatsapp(
         self,
         *,

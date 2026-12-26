@@ -345,5 +345,37 @@ def test_admin_sessions_daily_card_and_whatsapp_flow(tmp_path):
     assert len(rag_engine._store_instance.list_active_whatsapp_subscribers()) == 0
 
 
+def test_twilio_sandbox_and_webhook_auto_subscribe(tmp_path):
+    _reset_isolated_store(tmp_path)
+    from types import SimpleNamespace
+    from app.whatsapp.handler import sync_twilio_sandbox_subscribers
+
+    client = TestClient(app)
+
+    # 1. Webhook auto-subscribes on join phrase and switches language on 'Hindi'
+    w1 = client.post("/api/whatsapp", data={"Body": "join wonderful-slept", "From": "whatsapp:+919800000001"})
+    assert w1.status_code == 200
+    assert "subscribed" in w1.text.lower()
+    sub1 = rag_engine._store_instance.get_whatsapp_subscriber("+919800000001")
+    assert sub1 is not None and sub1["active"] is True
+
+    w2 = client.post("/api/whatsapp", data={"Body": "Hindi", "From": "whatsapp:+919800000001"})
+    assert w2.status_code == 200
+    assert rag_engine._store_instance.get_whatsapp_subscriber("+919800000001")["language"] == "hi"
+
+    # 2. Twilio Sandbox inbound log sync discovers new joiners automatically & respects STOP
+    fake_msgs = [
+        SimpleNamespace(direction="inbound", from_="whatsapp:+919800000002", body="join wonderful-slept", date_sent=None, date_created=None),
+        SimpleNamespace(direction="inbound", from_="whatsapp:+919800000003", body="STOP", date_sent=None, date_created=None),
+    ]
+    fake_client = SimpleNamespace(messages=SimpleNamespace(list=lambda **kw: fake_msgs))
+    added = sync_twilio_sandbox_subscribers(fake_client, "whatsapp:+14155238886", rag_engine._store_instance)
+    assert added == 1
+    sub2 = rag_engine._store_instance.get_whatsapp_subscriber("+919800000002")
+    assert sub2 is not None and sub2["active"] is True
+    assert rag_engine._store_instance.get_whatsapp_subscriber("+919800000003") is None
+
+
+
 
 
