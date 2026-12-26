@@ -336,6 +336,7 @@ def send_daily_whatsapp_broadcast(
     base_url: Optional[str] = None,
     dry_run: bool = False,
     *,
+    force: bool = False,
     twilio_sid: Optional[str] = None,
     twilio_token: Optional[str] = None,
     twilio_from: Optional[str] = None,
@@ -365,7 +366,7 @@ def send_daily_whatsapp_broadcast(
     previews: List[Dict[str, Any]] = []
 
     for sub in subscribers:
-        if not dry_run and sub.get("last_sent_date") == today_iso:
+        if not dry_run and not force and sub.get("last_sent_date") == today_iso:
             skipped += 1
             continue
         lang = sub.get("language") or "en"

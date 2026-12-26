@@ -628,7 +628,7 @@ async def whatsapp_webhook(request: Request):
 
 
 @app.post("/api/cron/daily-whatsapp")
-async def cron_daily_whatsapp(request: Request):
+async def cron_daily_whatsapp(request: Request, force: bool = Query(default=False)):
     """Scheduled daily 6:00 AM IST broadcast trigger (GitHub Actions X-Cron-Secret or Cloud Scheduler OIDC)."""
     cfg = get_settings()
     verify_cron_auth(request, settings=cfg)
@@ -639,6 +639,7 @@ async def cron_daily_whatsapp(request: Request):
         send_daily_whatsapp_broadcast,
         base_url=cfg.public_base_url,
         dry_run=False,
+        force=force,
         twilio_sid=twilio_sid,
         twilio_token=twilio_token,
         twilio_from=twilio_from,
