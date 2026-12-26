@@ -93,6 +93,15 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def html_freshness_headers(request: Request, call_next):
+    response = await call_next(request)
+    ctype = (response.headers.get("content-type") or "").lower()
+    if "text/html" in ctype and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 # ------------------------------------------------------------------
 # Request Schemas
 # ------------------------------------------------------------------
