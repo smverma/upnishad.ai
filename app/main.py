@@ -632,7 +632,17 @@ async def cron_daily_whatsapp(request: Request):
     """Scheduled daily 6:00 AM IST broadcast trigger (GitHub Actions X-Cron-Secret or Cloud Scheduler OIDC)."""
     cfg = get_settings()
     verify_cron_auth(request, settings=cfg)
-    return await asyncio.to_thread(send_daily_whatsapp_broadcast, base_url=cfg.public_base_url, dry_run=False)
+    twilio_sid = (request.headers.get("x-twilio-sid") or "").strip() or None
+    twilio_token = (request.headers.get("x-twilio-token") or "").strip() or None
+    twilio_from = (request.headers.get("x-twilio-from") or "").strip() or None
+    return await asyncio.to_thread(
+        send_daily_whatsapp_broadcast,
+        base_url=cfg.public_base_url,
+        dry_run=False,
+        twilio_sid=twilio_sid,
+        twilio_token=twilio_token,
+        twilio_from=twilio_from,
+    )
 
 
 @app.post("/api/trigger-daily-story")

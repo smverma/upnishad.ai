@@ -112,14 +112,27 @@ async def handle_whatsapp_message(request: Request, form_data: Any) -> str:
     return _build_twiml_xml(reply_text)
 
 
-def send_whatsapp_message(to_number: str, body: str, media_url: Optional[str] = None) -> bool:
+def send_whatsapp_message(
+    to_number: str,
+    body: str,
+    media_url: Optional[str] = None,
+    *,
+    twilio_sid: Optional[str] = None,
+    twilio_token: Optional[str] = None,
+    twilio_from: Optional[str] = None,
+) -> bool:
     """Sends a proactive WhatsApp message (with optional Shloka background image) via Twilio."""
-    client = get_twilio_client()
-    from_number = os.getenv("TWILIO_FROM_NUMBER") or get_settings().twilio_from_number
-    if not client or not from_number:
+    cfg = get_settings()
+    sid = (twilio_sid or cfg.twilio_account_sid or "").strip()
+    token = (twilio_token or cfg.twilio_auth_token or "").strip()
+    from_number = (twilio_from or os.getenv("TWILIO_FROM_NUMBER") or cfg.twilio_from_number or "").strip()
+    if not sid or not token or not from_number:
         print("Twilio credentials missing. Cannot send WhatsApp message.")
         return False
 
+    from twilio.rest import Client
+
+    client = Client(sid, token)
     to_fmt = to_number if to_number.startswith("whatsapp:") else f"whatsapp:{to_number}"
     from_fmt = from_number if from_number.startswith("whatsapp:") else f"whatsapp:{from_number}"
     kwargs: Dict[str, Any] = {"from_": from_fmt, "body": body[:1500], "to": to_fmt}
@@ -166,14 +179,24 @@ def build_daily_whatsapp_payload(
     return {"caption": caption, "media_url": media_url, "visit_url": visit_url, "unsub_url": unsub_url}
 
 
-def send_daily_whatsapp_broadcast(base_url: Optional[str] = None, dry_run: bool = False) -> Dict[str, Any]:
+def send_daily_whatsapp_broadcast(
+    base_url: Optional[str] = None,
+    dry_run: bool = False,
+    *,
+    twilio_sid: Optional[str] = None,
+    twilio_token: Optional[str] = None,
+    twilio_from: Optional[str] = None,
+) -> Dict[str, Any]:
     """Broadcasts today's Shloka + heritage background image to all active WhatsApp subscribers."""
     cfg = get_settings()
     store = get_store()
     corpus = get_corpus()
     today_iso = date.today().isoformat()
     resolved_base = (base_url or cfg.public_base_url).rstrip("/")
-    twilio_ready = bool(cfg.twilio_account_sid and cfg.twilio_auth_token and cfg.twilio_from_number)
+    sid = (twilio_sid or cfg.twilio_account_sid or "").strip()
+    token = (twilio_token or cfg.twilio_auth_token or "").strip()
+    sender = (twilio_from or cfg.twilio_from_number or "").strip()
+    twilio_ready = bool(sid and token and sender)
 
     subscribers = store.list_active_whatsapp_subscribers(limit=500)
     sent = 0
@@ -208,7 +231,14 @@ def send_daily_whatsapp_broadcast(base_url: Optional[str] = None, dry_run: bool 
         if dry_run or not twilio_ready:
             skipped += 1
             continue
-        ok = send_whatsapp_message(sub["phone"], payload["caption"], media_url=payload["media_url"])
+        ok = send_whatsapp_message(
+            sub["phone"],
+            payload["caption"],
+            media_url=payload["media_url"],
+            twilio_sid=sid,
+            twilio_token=token,
+            twilio_from=sender,
+        )
         if ok:
             store.mark_whatsapp_sent(sub["phone_hash"], today_iso)
             sent += 1

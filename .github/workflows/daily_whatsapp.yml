@@ -14,12 +14,18 @@ jobs:
         env:
           APP_URL: ${{ vars.UPNISHAD_APP_URL || 'https://upnishad-ai-492854326301.asia-south1.run.app' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+          TWILIO_FROM_NUMBER: ${{ secrets.TWILIO_FROM_NUMBER }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
-            echo "CRON_SECRET GitHub repository secret is not set yet. Configure CRON_SECRET in GitHub Actions Secrets + Cloud Run env to enable automated 6:00 AM IST delivery."
+            echo "CRON_SECRET GitHub repository secret is not set yet."
             exit 0
           fi
           curl -fsS -X POST "${APP_URL}/api/cron/daily-whatsapp" \
             -H "X-Cron-Secret: ${CRON_SECRET}" \
+            -H "X-Twilio-Sid: ${TWILIO_ACCOUNT_SID}" \
+            -H "X-Twilio-Token: ${TWILIO_AUTH_TOKEN}" \
+            -H "X-Twilio-From: ${TWILIO_FROM_NUMBER}" \
             -H "Content-Type: application/json"
           echo ""
