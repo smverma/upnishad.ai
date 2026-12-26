@@ -108,6 +108,7 @@ FOCUS_DAILY_POOLS: Dict[str, List[str]] = {
 
 
 def _row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
+    keys = row.keys()
     return {
         "id": row["id"],
         "text_key": row["text_key"],
@@ -124,6 +125,8 @@ def _row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
         "themes": row["themes"],
         "gloss": json.loads(row["gloss_json"] or "[]"),
         "cross_links": json.loads(row["cross_links_json"] or "[]"),
+        "commentary_en": row["commentary_en"] if "commentary_en" in keys else "",
+        "commentary_hi": row["commentary_hi"] if "commentary_hi" in keys else "",
     }
 
 

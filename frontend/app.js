@@ -1381,6 +1381,21 @@
           </details>`
         : "";
 
+    const commentaryHtml =
+      v.commentary && v.commentary.trim() && v.commentary.trim() !== (v.meaning || "").trim()
+        ? `<div class="msg-box">
+             <div class="msg-box-title">${escapeHtml(t("explanationLabel"))}</div>
+             <div>${renderSafeMarkdown(v.commentary)}</div>
+           </div>`
+        : "";
+
+    const dailyLifeHtml = v.daily_life
+      ? `<div class="msg-box">
+           <div class="msg-box-title">${escapeHtml(t("practicalAppLabel"))}</div>
+           <div>${escapeHtml(v.daily_life)}</div>
+         </div>`
+      : "";
+
     container.innerHTML = `
       <div class="drawer-actions">
         <button id="drawer-save-btn" class="ghost-btn" type="button">${escapeHtml(isSaved ? t("savedVerse") : t("saveVerse"))}</button>
@@ -1390,6 +1405,8 @@
       ${state.prefs.show_devanagari ? `<div class="sanskrit-block">${escapeHtml(v.sanskrit)}</div>` : ""}
       <div class="meaning-block">${escapeHtml(v.meaning)}</div>
       <div class="iast-block">${escapeHtml(v.iast)}</div>
+      ${commentaryHtml}
+      ${dailyLifeHtml}
       ${glossHtml}
       ${crossHtml}
     `;
@@ -1858,11 +1875,28 @@
             showToast(data.detail || t("saveFailed"));
             return;
           }
-          const msg = t("waSubscribedMsg").replace("{phone}", data.phone_masked || phone);
+          const isLive = Boolean(data.twilio_live);
+          const msg = (isLive ? t("waSubscribedMsg") : t("waWaitlistMsg")).replace(
+            "{phone}",
+            data.phone_masked || phone
+          );
           if (banner) {
-            banner.innerHTML = `<span>${escapeHtml(msg)}</span><a class="text-link-btn" href="${escapeHtml(
-              data.unsubscribe_url
-            )}" target="_blank" rel="noopener">${escapeHtml(t("waUnsubLinkLabel"))}</a>`;
+            if (isLive) {
+              banner.innerHTML = `<span>${escapeHtml(msg)}</span><a class="text-link-btn" href="${escapeHtml(
+                data.unsubscribe_url
+              )}" target="_blank" rel="noopener">${escapeHtml(t("waUnsubLinkLabel"))}</a>`;
+            } else {
+              const v = state.dailyVerse;
+              const langNow = (waLangSel && waLangSel.value) || state.prefs.language || "en";
+              const refTxt = v ? formatFriendlyRef(v, langNow) : "GitaSaar";
+              const waNowText = v
+                ? `${v.sanskrit}\n\n${v.meaning}\n— ${refTxt}\n\n${window.location.origin}/?lang=${langNow}`
+                : `${window.location.origin}/?lang=${langNow}`;
+              const waNowHref = `https://wa.me/?text=${encodeURIComponent(waNowText)}`;
+              banner.innerHTML = `<span>${escapeHtml(msg)}</span><a class="text-link-btn" href="${waNowHref}" target="_blank" rel="noopener">${escapeHtml(
+                t("waTryNowBtn")
+              )}</a>`;
+            }
             banner.classList.remove("hidden");
           }
           phoneInput.value = "";

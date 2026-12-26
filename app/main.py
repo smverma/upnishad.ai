@@ -38,7 +38,7 @@ from app.i18n import (
     get_starter_chips,
     normalize_lang,
 )
-from app.rag.engine import ask_question, get_corpus, get_store, initialize_rag
+from app.rag.engine import ask_question, get_cached_verse_commentary, get_corpus, get_store, initialize_rag
 from app.services.card_renderer import render_daily_shloka_card
 from app.whatsapp.handler import handle_whatsapp_message, send_daily_whatsapp_broadcast
 from app.youtube.automation import generate_daily_story
@@ -643,6 +643,7 @@ async def trigger_story(request: Request, background_tasks: BackgroundTasks):
 
 
 def _localize_verse(v: Dict[str, Any], lang: str) -> Dict[str, Any]:
+    comm = get_cached_verse_commentary(v, lang, depth="practical")
     return {
         "id": v["id"],
         "text_key": v["text_key"],
@@ -652,6 +653,8 @@ def _localize_verse(v: Dict[str, Any], lang: str) -> Dict[str, Any]:
         "iast": v["iast"],
         "meaning": v.get(lang) or v["en"],
         "meaning_en": v["en"],
+        "commentary": comm["explanation"],
+        "daily_life": comm["daily_life"],
         "gloss": v.get("gloss", []),
         "cross_links": v.get("cross_links", []),
     }

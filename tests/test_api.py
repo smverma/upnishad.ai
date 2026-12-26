@@ -84,13 +84,16 @@ def test_ask_deterministic_crisis_and_mocked_gemini_with_l1_cache(tmp_path):
     cfg = _reset_isolated_store(tmp_path)
     client = TestClient(app)
 
-    # 1. Deterministic fallback (no API key) returns verified Devanagari citation
+    # 1. Zero-LLM cached deep commentary (no API key) returns rich explanation + practical takeaway + Devanagari
     r = client.post("/api/ask", json={"question": "Explain BG 2.47", "mode": "deep", "language": "gu"})
     assert r.status_code == 200
     body = r.json()
     assert body["citations"][0]["id"] == "BG 2.47"
     assert "कर्मण्येवाधिकारस्ते" in body["citations"][0]["sanskrit"]
     assert body["meta"]["language"] == "gu"
+    assert body["meta"]["cached"] is True
+    assert len(body["answer"]) > 150
+    assert body["practical_application"].strip() != ""
 
     # 2. Crisis guardrail intercepts without calling LLM
     cr = client.post("/api/ask", json={"question": "sab khatam karna hai marna chahta hoon", "language": "hi"})
@@ -177,7 +180,8 @@ def test_indic_user_name_fair_quota_429_and_feedback(tmp_path):
     r1 = client.post("/api/ask", headers=xff, json={"question": "BG 2.47", "language": "hi"})
     assert r1.status_code == 200
     assert r1.json()["quota"]["used"] == 0
-    assert r1.json()["practical_application"] == ""  # No duplicate fallback text
+    assert r1.json()["practical_application"].strip() != ""  # Rich zero-LLM daily-life takeaway
+    assert r1.json()["practical_application"] != r1.json()["answer"]  # Never duplicates answer text
 
     # 3. Exhaust guest quota explicitly -> verify localized 429 with is_guest & next_limit
     for _ in range(cfg.guest_daily_quota):

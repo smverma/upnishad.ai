@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from app.config import Settings, get_settings
 from app.i18n import LANGUAGE_NAMES, get_starter_chips, normalize_lang
+from app.rag.cached_commentaries import CURATED_COMMENTARIES, GITA_CHAPTER_TAKEAWAYS
 from app.rag.corpus import ScriptureCorpus
 from app.safety import check_crisis, validate_question
 from app.storage import StateStore
@@ -46,7 +47,7 @@ def initialize_rag() -> Dict[str, Any]:
     store = get_store()
     stats = corpus.stats()
     print(
-        f"Upnishad.ai RAG ready | corpus={stats['corpus_version']} "
+        f"GitaSaar RAG ready | corpus={stats['corpus_version']} "
         f"({stats['total_verses']} verses) | state={store.backend_name}"
     )
     return stats
@@ -62,10 +63,80 @@ def _make_cache_key(query: str, corpus_version: str, depth: str, lang: str, corp
     return f"ans_{digest}"
 
 
+def _trim_sentences(text: str, max_chars: int = 620) -> str:
+    clean = re.sub(r"\s+", " ", (text or "").strip())
+    if len(clean) <= max_chars:
+        return clean
+    snippet = clean[:max_chars]
+    cut = max(snippet.rfind("।"), snippet.rfind(". "))
+    if cut >= int(max_chars * 0.45):
+        return snippet[: cut + 1].strip()
+    return snippet.rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def get_cached_verse_commentary(verse: Dict[str, Any], lang: str, depth: str = "practical") -> Dict[str, str]:
+    """Returns rich zero-LLM explanation, daily-life application, and reflection for any verse."""
+    lang_code = normalize_lang(lang)
+    vid = verse.get("id", "")
+
+    # 1. Bespoke 4-language curated commentary (highest quality, warm spoken style)
+    curated = CURATED_COMMENTARIES.get(vid)
+    if curated:
+        entry = curated.get(lang_code) or curated.get("en") or {}
+        if entry.get("explanation"):
+            return {
+                "explanation": entry["explanation"],
+                "daily_life": entry.get("daily_life", ""),
+                "reflection": entry.get("reflection", ""),
+                "source_kind": "curated_4lang",
+            }
+
+    # 2. Pre-cached SQLite commentary (640 Bhagavad Gita deep commentaries in EN & HI)
+    meaning = verse.get(lang_code) or verse.get("en") or ""
+    comm_hi = (verse.get("commentary_hi") or "").strip()
+    comm_en = (verse.get("commentary_en") or "").strip()
+
+    raw_comm = ""
+    if lang_code == "hi":
+        raw_comm = comm_hi or comm_en
+    elif lang_code == "en":
+        raw_comm = comm_en or comm_hi
+    else:
+        # Marathi / Gujarati: pair localized meaning with rich Hindi/English commentary
+        raw_comm = comm_hi or comm_en
+
+    if raw_comm:
+        body = raw_comm if depth == "deep" else _trim_sentences(raw_comm, max_chars=650)
+        if lang_code in ("mr", "gu") and meaning:
+            explanation = f"{meaning}\n\n{body}"
+        else:
+            explanation = body
+    else:
+        explanation = meaning
+
+    ch = int(verse.get("chapter") or 2)
+    ch_takeaway = GITA_CHAPTER_TAKEAWAYS.get(ch, GITA_CHAPTER_TAKEAWAYS[2])
+    daily_life = ch_takeaway.get(lang_code, ch_takeaway["en"])
+
+    reflections = {
+        "en": f"How does the insight of [{vid}] illuminate a decision or emotion you're navigating today?",
+        "hi": f"[{vid}] का यह संदेश आज आपके किसी निर्णय या मनःस्थिति को कैसे स्पष्ट करता है?",
+        "mr": f"[{vid}] मधील हा विचार आजच्या तुमच्या एखाद्या निर्णयाला कशी दिशा देतो?",
+        "gu": f"[{vid}] નો આ ઉપદેશ આજે તમારા કોઈ નિર્ણય કે મનઃસ્થિતિને કેવી રીતે સ્પષ્ટ કરે છે?",
+    }
+    return {
+        "explanation": explanation,
+        "daily_life": daily_life,
+        "reflection": reflections[lang_code],
+        "source_kind": "sqlite_commentary" if raw_comm else "corpus_meaning",
+    }
+
+
 def _verse_card_payload(v: Dict[str, Any], lang: str) -> Dict[str, Any]:
     """Deterministic verified verse object sent to frontend (0 hallucinated Sanskrit)."""
     lang_code = normalize_lang(lang)
     localized_meaning = v.get(lang_code) or v.get("en") or ""
+    comm = get_cached_verse_commentary(v, lang_code, depth="practical")
     return {
         "id": v["id"],
         "text_key": v["text_key"],
@@ -75,6 +146,8 @@ def _verse_card_payload(v: Dict[str, Any], lang: str) -> Dict[str, Any]:
         "iast": v["iast"],
         "meaning": localized_meaning,
         "meaning_en": v["en"],
+        "commentary": comm["explanation"],
+        "daily_life": comm["daily_life"],
         "gloss": v.get("gloss", []),
         "cross_links": v.get("cross_links", []),
     }
@@ -88,14 +161,14 @@ def _build_deterministic_fallback(
     focus: str,
     reason: str,
 ) -> Dict[str, Any]:
-    """Zero-LLM grounded fallback when offline, API key unset, or 429 rate-limited."""
+    """Rich zero-LLM cached explanation engine (<15ms, $0 token cost)."""
     lang_code = normalize_lang(lang)
     if not retrieved:
         empty_msgs = {
-            "en": "No exact verse match was found in the current Bhagavad Gita, Isha, Katha, and Mandukya corpus. Try asking about Karma, Dharma, Mind, Atman, Turiya, or citing a verse like BG 2.47 or Isha 1.",
-            "hi": "वर्तमान भगवद्गीता, ईश, कठ और मांडूक्य संग्रह में सटीक मेल नहीं मिला। कृपया कर्म, धर्म, मन, आत्मा, या BG 2.47 / Isha 1 जैसे संदर्भ के बारे में पूछें।",
-            "mr": "सध्याच्या भगवद्गीता, ईश, कठ व मांडूक्य संग्रहात नेमका संदर्भ सापडला नाही. कृपया कर्म, धर्म, मन, आत्मा किंवा BG 2.47 / Isha 1 विषयी विचारा.",
-            "gu": "હાલના ભગવદ્ગીતા, ઈશ, કઠ અને માંડૂક્ય સંગ્રહમાં ચોક્કસ સંદર્ભ મળ્યો નથી. કૃપા કરીને કર્મ, ધર્મ, મન, આત્મા અથવા BG 2.47 / Isha 1 વિશે પૂછો.",
+            "en": "No exact shloka match was found in the current Bhagavad Gita, Famous Shlokas, and Upanishads library. Try asking about Karma, Peace, Anxiety, Anger, Duty, Asato Ma, Gayatri, or citing a verse like BG 2.47.",
+            "hi": "वर्तमान भगवद्गीता, प्रसिद्ध श्लोक और उपनिषद संग्रह में सटीक मेल नहीं मिला। कृपया कर्म, शांति, चिंता, क्रोध, असतो मा, गायत्री या BG 2.47 जैसे विषय के बारे में पूछें।",
+            "mr": "सध्याच्या भगवद्गीता, प्रसिद्ध श्लोक व उपनिषद संग्रहात नेमका संदर्भ सापडला नाही. कृपया कर्म, शांती, चिंता, राग, असतो मा, गायत्री किंवा BG 2.47 विषयी विचारा.",
+            "gu": "હાલના ભગવદ્ગીતા, પ્રસિદ્ધ શ્લોકો અને ઉપનિષદ સંગ્રહમાં ચોક્કસ સંદર્ભ મળ્યો નથી. કૃપા કરીને કર્મ, શાંતિ, ચિંતા, ક્રોધ, અસતો મા, ગાયત્રી અથવા BG 2.47 વિશે પૂછો.",
         }
         return {
             "answer": empty_msgs[lang_code],
@@ -107,29 +180,47 @@ def _build_deterministic_fallback(
         }
 
     primary = retrieved[0]
-    meaning = primary.get(lang_code) or primary["en"]
-    ref_list = ", ".join(f"[{v['id']}]" for v in retrieved[:3])
+    comm = get_cached_verse_commentary(primary, lang_code, depth=depth)
+    sections = [comm["explanation"]]
 
-    headers = {
-        "en": f"Grounded directly in **{primary['ref_display']}** ({ref_list}):\n\n{meaning}",
-        "hi": f"**{primary['ref_display']}** ({ref_list}) के प्रामाणिक संदर्भ पर आधारित:\n\n{meaning}",
-        "mr": f"**{primary['ref_display']}** ({ref_list}) च्या प्रामाणिक संदर्भावर आधारित:\n\n{meaning}",
-        "gu": f"**{primary['ref_display']}** ({ref_list}) ના પ્રામાણિક સંદર્ભ પર આધારિત:\n\n{meaning}",
-    }
-    reflection = {
-        "en": f"How does the core principle of {primary['id']} apply to a decision or thought pattern you noticed today?",
-        "hi": f"{primary['id']} का यह मूल विचार आज आपके किसी निर्णय या विचार-प्रवाह पर कैसे लागू होता है?",
-        "mr": f"{primary['id']} मधील हा मूलभूत विचार आजच्या तुमच्या एखाद्या निर्णयावर कसा लागू होतो?",
-        "gu": f"{primary['id']} નો આ મૂળ વિચાર આજે તમારા કોઈ નિર્ણય કે વિચાર પર કેવી રીતે લાગુ પડે છે?",
-    }
+    # In Detailed mode, enrich with key Sanskrit terms (Padaccheda) & connected shloka insight
+    if depth == "deep":
+        gloss = primary.get("gloss") or []
+        if gloss:
+            key_titles = {
+                "en": "**Key Sanskrit Terms:**",
+                "hi": "**प्रमुख संस्कृत शब्द:**",
+                "mr": "**महत्त्वाचे संस्कृत शब्द:**",
+                "gu": "**મુખ્ય સંસ્કૃત શબ્દો:**",
+            }
+            gloss_lines = "\n".join(f"- **{term}** — {desc}" for term, desc in gloss[:4])
+            sections.append(f"{key_titles[lang_code]}\n{gloss_lines}")
+
+        if len(retrieved) > 1:
+            sec = retrieved[1]
+            sec_meaning = sec.get(lang_code) or sec.get("en") or ""
+            rel_titles = {
+                "en": f"**Related Insight [{sec['id']}]:** {sec_meaning}",
+                "hi": f"**संबंधित श्लोक [{sec['id']}]:** {sec_meaning}",
+                "mr": f"**संबंधित श्लोक [{sec['id']}]:** {sec_meaning}",
+                "gu": f"**સંબંધિત શ્લોક [{sec['id']}]:** {sec_meaning}",
+            }
+            sections.append(rel_titles[lang_code])
+
+    answer_text = "\n\n".join(s for s in sections if s).strip()
 
     return {
-        "answer": headers[lang_code],
-        "practical_application": "",
-        "reflection_prompt": reflection[lang_code],
+        "answer": answer_text,
+        "practical_application": comm["daily_life"],
+        "reflection_prompt": comm["reflection"],
         "citations": [_verse_card_payload(v, lang_code) for v in retrieved[:3]],
         "follow_up_questions": get_starter_chips(focus, lang_code)[:3],
-        "meta": {"mode": depth, "language": lang_code, "source": f"deterministic_{reason}", "cached": False},
+        "meta": {
+            "mode": depth,
+            "language": lang_code,
+            "source": f"cached_{reason}" if comm["source_kind"] != "corpus_meaning" else f"deterministic_{reason}",
+            "cached": comm["source_kind"] in ("curated_4lang", "sqlite_commentary"),
+        },
     }
 
 
@@ -293,6 +384,19 @@ def ask_question(
 
     # 3. Fast in-memory SQLite FTS5 + exact-ref + cross-link retrieval (<5 ms)
     retrieved = corp.search(clean_query, top_k=4 if depth == "deep" else 3, corpus_filter=c_filter)
+
+    # 3b. Zero-LLM Instant Cache Hit for direct shloka queries (640+ Gita + Famous Shlokas pre-cached!)
+    if (
+        llm_caller is None
+        and not history
+        and retrieved
+        and retrieved[0].get("match_type") == "exact_ref"
+        and (
+            retrieved[0]["id"] in CURATED_COMMENTARIES
+            or bool(retrieved[0].get("commentary_en") or retrieved[0].get("commentary_hi"))
+        )
+    ):
+        return _build_deterministic_fallback(clean_query, retrieved, lang_code, depth, focus, reason="shloka_cache")
 
     # 4. Graceful deterministic fallback if no API key or global circuit breaker reached
     if not cfg.gemini_api_key and llm_caller is None:

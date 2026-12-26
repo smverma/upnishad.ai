@@ -28,7 +28,7 @@ from app.rag.upanishads_data import UPANISHAD_VERSES
 
 CSV_PATH = ROOT / "app" / "data" / "bhagavad_gita.csv"
 DB_PATH = ROOT / "app" / "data" / "scriptures.db"
-CORPUS_VERSION = "v2.1"
+CORPUS_VERSION = "v2.2"
 
 # Curated themes & Padaccheda glosses for landmark Bhagavad Gita verses
 GITA_ENRICHMENTS: Dict[str, Dict] = {
@@ -175,6 +175,19 @@ GITA_REGIONAL: Dict[str, Dict[str, str]] = {
 }
 
 
+def _clean_commentary(raw: str, max_chars: int = 1600) -> str:
+    """Normalizes whitespace and trims cleanly at a sentence boundary."""
+    text = re.sub(r"\s+", " ", (raw or "").strip())
+    if not text or len(text) <= max_chars:
+        return text
+    snippet = text[:max_chars]
+    # Prefer cutting at last Devanagari danda or English period
+    cut = max(snippet.rfind("।"), snippet.rfind(". "))
+    if cut >= int(max_chars * 0.45):
+        return snippet[: cut + 1].strip()
+    return snippet.rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
 def build_database() -> None:
     if not CSV_PATH.exists():
         raise FileNotFoundError(f"Missing Bhagavad Gita CSV at {CSV_PATH}")
@@ -213,7 +226,9 @@ def build_database() -> None:
             gu TEXT NOT NULL DEFAULT '',
             themes TEXT NOT NULL DEFAULT '',
             gloss_json TEXT NOT NULL DEFAULT '[]',
-            cross_links_json TEXT NOT NULL DEFAULT '[]'
+            cross_links_json TEXT NOT NULL DEFAULT '[]',
+            commentary_en TEXT NOT NULL DEFAULT '',
+            commentary_hi TEXT NOT NULL DEFAULT ''
         );
 
         CREATE INDEX idx_verses_text_key ON verses(text_key);
@@ -257,6 +272,8 @@ def build_database() -> None:
             iast = (row.get("sanskrit_verse_transliteration") or "").strip()
             en = (row.get("translation_in_english") or "").strip()
             hi = (row.get("translation_in_hindi") or "").strip()
+            comm_en = _clean_commentary(row.get("meaning_in_english") or "", max_chars=1600)
+            comm_hi = _clean_commentary(row.get("meaning_in_hindi") or "", max_chars=1600)
             reg = GITA_REGIONAL.get(vid, {})
             mr = reg.get("mr", "")
             gu = reg.get("gu", "")
@@ -268,8 +285,8 @@ def build_database() -> None:
             cur.execute(
                 """
                 INSERT OR REPLACE INTO verses
-                (id, text_key, text_name, chapter, verse, ref_display, sanskrit, iast, en, hi, mr, gu, themes, gloss_json, cross_links_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id, text_key, text_name, chapter, verse, ref_display, sanskrit, iast, en, hi, mr, gu, themes, gloss_json, cross_links_json, commentary_en, commentary_hi)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     vid,
@@ -287,6 +304,8 @@ def build_database() -> None:
                     themes,
                     json.dumps(gloss, ensure_ascii=False),
                     json.dumps(links, ensure_ascii=False),
+                    comm_en,
+                    comm_hi,
                 ),
             )
             cur.execute(
@@ -305,8 +324,8 @@ def build_database() -> None:
         cur.execute(
             """
             INSERT OR REPLACE INTO verses
-            (id, text_key, text_name, chapter, verse, ref_display, sanskrit, iast, en, hi, mr, gu, themes, gloss_json, cross_links_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, text_key, text_name, chapter, verse, ref_display, sanskrit, iast, en, hi, mr, gu, themes, gloss_json, cross_links_json, commentary_en, commentary_hi)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 vid,
@@ -324,6 +343,8 @@ def build_database() -> None:
                 uv.get("themes", ""),
                 json.dumps(uv.get("gloss", []), ensure_ascii=False),
                 json.dumps(links, ensure_ascii=False),
+                uv.get("commentary_en", ""),
+                uv.get("commentary_hi", ""),
             ),
         )
         cur.execute(
