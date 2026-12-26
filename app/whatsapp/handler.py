@@ -309,7 +309,7 @@ def build_daily_whatsapp_payload(
     base_url: str,
     today_iso: str,
 ) -> Dict[str, str]:
-    """Builds the daily 6:00 AM WhatsApp caption + heritage image URL + visit/unsubscribe links."""
+    """Builds the daily 6:00 AM WhatsApp heritage image + clean polite link caption (no verbose text dump)."""
     base = base_url.rstrip("/")
     vid_q = quote(verse["id"])
     tok_q = quote(unsubscribe_token)
@@ -317,17 +317,33 @@ def build_daily_whatsapp_payload(
     unsub_url = f"{base}/api/whatsapp/unsubscribe?token={tok_q}"
     media_url = f"{base}/api/daily-card.png?lang={lang}&focus={quote(focus)}&date={today_iso}"
 
-    meaning = verse.get(lang) or verse.get("en") or ""
-    greeting = MORNING_GREETINGS.get(lang, MORNING_GREETINGS["en"])
-    visit_lbl = VISIT_LABELS.get(lang, VISIT_LABELS["en"])
-    unsub_lbl = UNSUB_LABELS.get(lang, UNSUB_LABELS["en"])
+    greetings = {
+        "en": "ॐ Suprabhatam! Wishing you a calm & blessed morning 🙏",
+        "hi": "ॐ सुप्रभात! आपका दिन शुभ और शांतिपूर्ण हो 🙏",
+        "mr": "ॐ शुभ सकाळ! तुमचा दिवस आनंददायी व शांत जावो 🙏",
+        "gu": "ॐ સુપ્રભાત! તમારો દિવસ શુભ અને શાંતિમય રહે 🙏",
+    }
+    explore_lbls = {
+        "en": "Read deeper explanation & ask GitaSaar:",
+        "hi": "विस्तृत व्याख्या पढ़ें और गीतासार पर पूछें:",
+        "mr": "सखोल अर्थ वाचा व गीतासार वर विचारा:",
+        "gu": "ઊંડી સમજૂતી વાંચો અને ગીતાસાર પર પૂછો:",
+    }
+    unsub_lbls = {
+        "en": "Reply STOP or unsubscribe:",
+        "hi": "बंद करने के लिए STOP लिखें:",
+        "mr": "बंद करण्यासाठी STOP पाठवा:",
+        "gu": "બંધ કરવા STOP લખો:",
+    }
+
+    greeting = greetings.get(lang, greetings["en"])
+    visit_lbl = explore_lbls.get(lang, explore_lbls["en"])
+    unsub_lbl = unsub_lbls.get(lang, unsub_lbls["en"])
 
     caption = (
-        f"ॐ {greeting}\n\n"
-        f"*{verse['ref_display']}*\n"
-        f"{meaning}\n\n"
-        f"👉 {visit_lbl}\n{visit_url}\n\n"
-        f"{unsub_lbl}\n{unsub_url}"
+        f"{greeting}\n\n"
+        f"✨ {visit_lbl}\n{visit_url}\n\n"
+        f"{unsub_lbl} {unsub_url}"
     )
     return {"caption": caption, "media_url": media_url, "visit_url": visit_url, "unsub_url": unsub_url}
 
