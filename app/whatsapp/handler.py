@@ -317,10 +317,10 @@ def build_daily_whatsapp_payload(
     media_url = f"{base}/api/daily-card.png?lang={lang}&focus={quote(focus)}&date={today_iso}"
 
     lines_by_lang = {
-        "en": (f"ॐ Suprabhatam 🙏\nGitaSaar: {visit_url}\n(Reply STOP anytime)"),
-        "hi": (f"ॐ सुप्रभात 🙏\nगीतासार: {visit_url}\n(बंद करने के लिए STOP लिखें)"),
-        "mr": (f"ॐ शुभ सकाळ 🙏\nगीतासार: {visit_url}\n(बंद करण्यासाठी STOP पाठवा)"),
-        "gu": (f"ॐ સુપ્રભાત 🙏\nગીતાસાર: {visit_url}\n(બંધ કરવા STOP લખો)"),
+        "en": f"ॐ Suprabhatam 🙏\nGitaSaar: {visit_url}",
+        "hi": f"ॐ सुप्रभात 🙏\nगीतासार: {visit_url}",
+        "mr": f"ॐ शुभ सकाळ 🙏\nगीतासार: {visit_url}",
+        "gu": f"ॐ સુપ્રભાત 🙏\nગીતાસાર: {visit_url}",
     }
     caption = lines_by_lang.get(lang, lines_by_lang["en"])
     return {"caption": caption, "media_url": media_url, "visit_url": visit_url, "unsub_url": unsub_url}
