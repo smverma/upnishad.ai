@@ -2,8 +2,11 @@ name: Daily 6 AM IST WhatsApp Shloka
 
 on:
   schedule:
-    # 00:30 UTC == 06:00 AM IST (Asia/Kolkata) every day
-    - cron: '30 0 * * *'
+    # Off-peak minutes around 6:00 AM IST (avoids congested :00/:30 UTC GitHub cron drops).
+    # Backend enforces strict same-day IST deduplication, so backups send 0 duplicates!
+    - cron: '27 0 * * *' # 05:57 AM IST (primary)
+    - cron: '42 0 * * *' # 06:12 AM IST (backup 1)
+    - cron: '57 0 * * *' # 06:27 AM IST (backup 2)
   workflow_dispatch:
     inputs:
       force_resend:
