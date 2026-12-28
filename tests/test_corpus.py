@@ -60,3 +60,15 @@ def test_famous_shlokas_searchable_and_present():
     hits = corpus.search("Asato Ma Sadgamaya", top_k=3)
     assert any(h["id"] == "SHLOKA 1" for h in hits)
 
+
+def test_daily_verse_has_zero_repeats_for_full_year():
+    from datetime import timedelta
+
+    corpus = ScriptureCorpus()
+    start = date(2026, 12, 28)
+    for focus in ("daily_verse", "mental_clarity", "dharma_purpose", "advaita_philosophy"):
+        seen = [
+            corpus.get_daily_verse(focus=focus, target_date=start + timedelta(days=i))["id"]
+            for i in range(365)
+        ]
+        assert len(set(seen)) == 365, f"Repeat found within 365 days for focus={focus}"

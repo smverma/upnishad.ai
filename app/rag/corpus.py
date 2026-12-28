@@ -98,12 +98,15 @@ SYNONYM_MAP: Dict[str, List[str]] = {
     "vasamsi": ["change", "garments", "soul", "bg 2.22"],
 }
 
-# Gita-first & Iconic Shlokas daily pools (80% Bhagavad Gita + Famous Shlokas, 20% Upanishad gems)
+# Curated opening gems per focus (followed by a deterministic zero-repeat permutation of all 650+ wisdom verses)
+_DAILY_EPOCH = date(2026, 12, 28)
+_RECENTLY_SENT_DEFER = {"ISHA 1", "BG 18.66", "SHLOKA 2", "BG 2.20"}
+
 FOCUS_DAILY_POOLS: Dict[str, List[str]] = {
-    "mental_clarity": ["BG 2.47", "BG 6.5", "BG 6.26", "BG 2.14", "BG 2.56", "SHLOKA 1", "BG 12.13"],
-    "dharma_purpose": ["BG 2.47", "BG 4.7", "BG 2.50", "BG 3.19", "BG 3.35", "SHLOKA 4", "SHLOKA 7"],
-    "advaita_philosophy": ["BG 2.20", "BG 2.22", "BG 18.66", "ISHA 1", "MANDUKYA 2", "KATHA 1.3.3", "SHLOKA 1"],
-    "daily_verse": ["BG 2.47", "SHLOKA 2", "BG 4.7", "BG 6.5", "BG 2.22", "SHLOKA 1", "BG 18.66"],
+    "mental_clarity": ["BG 6.5", "BG 2.14", "BG 6.26", "BG 2.56", "BG 2.47", "SHLOKA 1", "BG 12.13", "BG 2.62", "BG 6.35", "SHLOKA 6"],
+    "dharma_purpose": ["BG 4.7", "BG 2.47", "BG 2.50", "BG 3.19", "BG 3.35", "SHLOKA 4", "SHLOKA 7", "BG 4.8", "BG 18.45", "SHLOKA 8"],
+    "advaita_philosophy": ["BG 2.22", "BG 4.7", "BG 6.29", "KATHA 1.3.3", "MANDUKYA 2", "BG 2.14", "SHLOKA 1", "BG 13.28", "BG 9.22", "SHLOKA 3"],
+    "daily_verse": ["BG 4.7", "BG 6.5", "BG 2.22", "BG 2.47", "BG 12.13", "SHLOKA 1", "BG 2.14", "BG 6.26", "SHLOKA 3", "SHLOKA 4"],
 }
 
 
@@ -140,6 +143,7 @@ class ScriptureCorpus:
                 f"Scripture database not found at {self.db_path}. Run `python scripts/build_corpus.py`."
             )
         self._version = self._load_metadata("corpus_version", "v2.0")
+        self._daily_cycles: Dict[str, List[str]] = {}
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
@@ -186,15 +190,58 @@ class ScriptureCorpus:
                     seen.add(norm)
         return results
 
+    def _get_daily_cycle(self, focus: str) -> List[str]:
+        """Builds a deterministic 650+ day zero-repeat cycle of card-ready wisdom shlokas per focus."""
+        norm_focus = focus if focus in FOCUS_DAILY_POOLS else "daily_verse"
+        if norm_focus in self._daily_cycles:
+            return self._daily_cycles[norm_focus]
+
+        import random
+
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id FROM verses
+                WHERE NOT (text_key = 'gita' AND chapter = 1)
+                  AND length(trim(sanskrit)) BETWEEN 15 AND 280
+                  AND length(trim(en)) BETWEEN 20 AND 450
+                  AND length(trim(hi)) BETWEEN 20 AND 480
+                ORDER BY id ASC
+                """
+            ).fetchall()
+        all_ids = [r["id"] for r in rows]
+        all_set = set(all_ids)
+
+        opening: List[str] = []
+        seen = set()
+        for vid in FOCUS_DAILY_POOLS[norm_focus]:
+            if vid in all_set and vid not in seen:
+                opening.append(vid)
+                seen.add(vid)
+
+        deferred = [vid for vid in all_ids if vid in _RECENTLY_SENT_DEFER and vid not in seen]
+        seen.update(deferred)
+        remaining = [vid for vid in all_ids if vid not in seen]
+
+        rng = random.Random(f"gitasaar-daily-cycle-v2:{norm_focus}")
+        rng.shuffle(remaining)
+        rng.shuffle(deferred)
+
+        cycle = opening + remaining + deferred
+        self._daily_cycles[norm_focus] = cycle
+        return cycle
+
     def get_daily_verse(self, focus: str = "daily_verse", target_date: Optional[date] = None) -> Dict[str, Any]:
-        """Deterministic Shloka of the Day seeded by IST ISO date + focus (0 LLM tokens)."""
+        """Deterministic Shloka of the Day with zero repeats for 650+ consecutive days (~1.8 years)."""
         from datetime import datetime
         from zoneinfo import ZoneInfo
 
-        today = (target_date or datetime.now(ZoneInfo("Asia/Kolkata")).date()).isoformat()
-        pool = FOCUS_DAILY_POOLS.get(focus, FOCUS_DAILY_POOLS["daily_verse"])
-        idx = int(hashlib.sha256(f"{today}:{focus}".encode("utf-8")).hexdigest(), 16) % len(pool)
-        verse = self.get_verse(pool[idx])
+        d = target_date or datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        cycle = self._get_daily_cycle(focus)
+        if not cycle:
+            return self.get_verse("BG 2.47")  # type: ignore[return-value]
+        idx = (d.toordinal() - _DAILY_EPOCH.toordinal()) % len(cycle)
+        verse = self.get_verse(cycle[idx])
         return verse or self.get_verse("BG 2.47")  # type: ignore[return-value]
 
     @staticmethod
